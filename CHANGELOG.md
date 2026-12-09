@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Chores
 
+- Update module golang.org/x/text to v0.45.0 by @renovate[bot] in [#88](https://github.com/nicholas-fedor/git-credential-oauth/pull/88)
+- Update github/codeql-action action to v4.39.6 by @renovate[bot] in [#87](https://github.com/nicholas-fedor/git-credential-oauth/pull/87)
 - Update go module directive to v1.27.5 by @renovate[bot] in [#85](https://github.com/nicholas-fedor/git-credential-oauth/pull/85)
 - Update step-security/harden-runner action to v2.24.0 by @renovate[bot] in [#83](https://github.com/nicholas-fedor/git-credential-oauth/pull/83)
 - Update sigstore/cosign-installer action to v4.1.4 by @renovate[bot] in [#81](https://github.com/nicholas-fedor/git-credential-oauth/pull/81)
