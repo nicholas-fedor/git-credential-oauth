@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Chores
 
+- Update nicholas-fedor/govulncheck-action action to v1.1.3 by @renovate[bot] in [#93](https://github.com/nicholas-fedor/git-credential-oauth/pull/93)
 - Update peter-evans/create-pull-request action to v8.1.4 by @renovate[bot] in [#92](https://github.com/nicholas-fedor/git-credential-oauth/pull/92)
 - Update github/codeql-action action to v4.39.7 by @renovate[bot] in [#91](https://github.com/nicholas-fedor/git-credential-oauth/pull/91)
 - Update module golang.org/x/text to v0.45.0 by @renovate[bot] in [#88](https://github.com/nicholas-fedor/git-credential-oauth/pull/88)
