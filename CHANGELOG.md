@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Chores
 
+- Update securego/gosec action to v2.31.0 by @renovate[bot] in [#100](https://github.com/nicholas-fedor/git-credential-oauth/pull/100)
 - Update step-security/harden-runner action to v2.24.1 by @renovate[bot] in [#97](https://github.com/nicholas-fedor/git-credential-oauth/pull/97)
 - Update module github.com/stretchr/objx to v0.9.0 by @renovate[bot] in [#95](https://github.com/nicholas-fedor/git-credential-oauth/pull/95)
 - Update nicholas-fedor/govulncheck-action action to v1.1.3 by @renovate[bot] in [#93](https://github.com/nicholas-fedor/git-credential-oauth/pull/93)
