@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Ignore an unscoped client ID and secret on other hosts by @nicholas-fedor in [#121](https://github.com/nicholas-fedor/git-credential-oauth/pull/121)
 - Refuse an unscoped endpoint key that names another server by @nicholas-fedor in [#117](https://github.com/nicholas-fedor/git-credential-oauth/pull/117)
 - Refuse a device sign-in that points to another server by @nicholas-fedor in [#115](https://github.com/nicholas-fedor/git-credential-oauth/pull/115)
 - Stop untrusted input from changing sign-ins and terminal output by @nicholas-fedor in [#113](https://github.com/nicholas-fedor/git-credential-oauth/pull/113)
