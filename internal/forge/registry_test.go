@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/endpoints"
 )
 
 // TestNewRegistersEveryBuiltinHost checks the built-in table is complete.
@@ -140,7 +141,8 @@ func TestNewEnablesPKCEForEveryHost(t *testing.T) {
 	}
 }
 
-// TestLookupComparesServers checks every spelling of one server is found.
+// TestLookupComparesServers checks every spelling of one server is found, and
+// that a name resembling a registered one is not.
 //
 // A registry hit must beat the subdomain-prefix path, so github.com and
 // gitea.com cannot be treated as self-hosted.
@@ -150,16 +152,48 @@ func TestLookupComparesServers(t *testing.T) {
 	table := New().With(Client{Host: "Git.Example.com:443"})
 
 	for host, want := range map[string]bool{
-		"github.com":          true,
-		"GitHub.com":          true,
-		"github.com:443":      true,
-		"git.example.com":     true,
-		"github.com:8443":     false,
-		"unknown.example.com": false,
+		"github.com":                       true,
+		"GitHub.com":                       true,
+		"github.com:443":                   true,
+		"git.example.com":                  true,
+		"github.com:8443":                  false,
+		"unknown.example.com":              false,
+		"chromium.googlesource.com:8443":   false,
+		"googlesource.com":                 false,
+		"notgooglesource.com":              false,
+		"chromium.googlesource.com.evil.x": false,
 	} {
 		_, ok := table.Lookup(host)
 		assert.Equal(t, want, ok, "host %q", host)
 	}
+}
+
+// TestLookupSharesOneGoogleSourceClient checks every Google Source host signs in
+// at Google.
+//
+// The documented setup has no endpoint keys, so each of them has to work without
+// any.
+func TestLookupSharesOneGoogleSourceClient(t *testing.T) {
+	t.Parallel()
+
+	table := New()
+
+	for _, host := range []string{
+		"android.googlesource.com",
+		"chromium.googlesource.com",
+		"Chromium.GoogleSource.com:443",
+		"a.b.googlesource.com",
+	} {
+		client, ok := table.Lookup(host)
+		require.True(t, ok, "host %q", host)
+		assert.Equal(t, canonicalHost(host), client.Host)
+		assert.Equal(t, KindGoogleSource, client.Kind)
+		assert.Equal(t, endpoints.Google, client.Endpoint)
+		assert.Equal(t, googleScopes(), client.Scopes)
+	}
+
+	_, ok := tableFrom(nil).Lookup("android.googlesource.com")
+	assert.False(t, ok, "an empty registry knows no host")
 }
 
 // TestLookupIsolatesScopes checks a caller cannot mutate the registry.

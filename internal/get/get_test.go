@@ -316,6 +316,10 @@ func TestIgnoreUnscopedClient(t *testing.T) {
 			host: "GitLab.com",
 			want: both,
 		},
+		"built-in Google Source host": {
+			host: "chromium.googlesource.com",
+			want: both,
+		},
 		"built-in name on another port": {
 			host: builtIn + ":8443",
 			want: configOverrides{Ignored: []string{keyClientID, keyClientSecret}},

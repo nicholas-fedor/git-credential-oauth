@@ -14,17 +14,14 @@ const (
 	prefixForgejo = "forgejo."
 	// prefixGitHub matches a GitHub Enterprise hostname.
 	prefixGitHub = "github."
-	// suffixGoogleSource matches a Google Source hostname.
-	suffixGoogleSource = ".googlesource.com"
 )
 
 // Detect classifies a Git host.
 //
 // Order is registry Lookup, then subdomain prefix, then the realm from
-// ParseChallenge, then the googlesource.com suffix. github.com and gitea.com
-// match the github. and gitea. prefixes, so a registry hit is required to
-// keep them off the self-hosted path. An unknown github.example.com host is
-// GitHub Enterprise.
+// ParseChallenge. github.com and gitea.com match the github. and gitea.
+// prefixes, so a registry hit is required to keep them off the self-hosted path.
+// An unknown github.example.com host is GitHub Enterprise.
 //
 // Parameters:
 //   - reg: host registry. A nil registry is treated as a miss.
@@ -68,15 +65,7 @@ func detectKind(reg Registry, host, realm string) Kind {
 		return kind
 	}
 
-	if kind, found := realmKind(realm); found {
-		return kind
-	}
-
-	if strings.HasSuffix(host, suffixGoogleSource) {
-		return KindGoogleSource
-	}
-
-	return KindUnknown
+	return realmKind(realm)
 }
 
 // registryKind returns the kind stored for host.
@@ -136,19 +125,18 @@ func prefixKind(host string) (Kind, bool) {
 //   - realm: realm parameter from the WWW-Authenticate header.
 //
 // Returns:
-//   - Kind: realm kind when the value is exact.
-//   - bool: true when the realm is a known forge realm.
-func realmKind(realm string) (Kind, bool) {
+//   - Kind: realm kind when the value is exact, or KindUnknown.
+func realmKind(realm string) Kind {
 	switch realm {
 	case realmGitLab:
-		return KindGitLab, true
+		return KindGitLab
 	case realmGitea:
-		return KindGitea, true
+		return KindGitea
 	case realmForgejo:
-		return KindForgejo, true
+		return KindForgejo
 	case realmGitHub:
-		return KindGitHubEnterprise, true
+		return KindGitHubEnterprise
 	default:
-		return KindUnknown, false
+		return KindUnknown
 	}
 }
