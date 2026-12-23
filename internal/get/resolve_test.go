@@ -266,7 +266,7 @@ func canceledContext(t *testing.T) context.Context {
 func TestResolveRequiresARegistry(t *testing.T) {
 	t.Parallel()
 
-	_, err := resolve(t.Context(), nil, credential.Request{Host: "x"}, Options{}, configOverrides{})
+	_, err := resolve(t.Context(), nil, "https://x", credential.Request{Host: "x"}, Options{}, configOverrides{})
 	require.ErrorIs(t, err, errNilRegistry)
 }
 
@@ -274,8 +274,7 @@ func TestResolveRequiresARegistry(t *testing.T) {
 func TestResolveCompletesABuiltInHostFromOverrides(t *testing.T) {
 	t.Parallel()
 
-	got, err := resolve(t.Context(), forge.New(), credential.Request{
-		Protocol:          "https",
+	got, err := resolve(t.Context(), forge.New(), "https://github.com", credential.Request{
 		Host:              "github.com",
 		Username:          "octocat",
 		OAuthRefreshToken: "refresh",
@@ -289,18 +288,17 @@ func TestResolveCompletesABuiltInHostFromOverrides(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	assert.Equal(t, "https://github.com", got.GitURL)
 	assert.Equal(t, forge.KindGitHub, got.Detected.Kind)
 	assert.Equal(t, "id", got.Config.ClientID)
 	assert.Equal(t, "secret", got.Config.ClientSecret)
 	assert.Equal(t, "http://127.0.0.1:7171/cb", got.Config.RedirectURL)
 	assert.Equal(t, []string{"repo", "gist", "workflow"}, got.Config.Scopes)
 	assert.Equal(t, oauth.Input{
-		RefreshToken:  "refresh",
-		AuthURLSuffix: "&login=octocat",
-		Device:        true,
-		DeviceFlow:    true,
-		PKCE:          true,
+		RefreshToken: "refresh",
+		AuthOptions:  []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("login", "octocat")},
+		Device:       true,
+		DeviceFlow:   true,
+		PKCE:         true,
 	}, got.Input)
 	assert.Equal(t, DefaultExpiryMargin, got.Margin)
 }
@@ -312,9 +310,8 @@ func TestResolveCompletesABuiltInHostFromOverrides(t *testing.T) {
 func TestResolveReportsMissingConfigWithItsFindings(t *testing.T) {
 	t.Parallel()
 
-	got, err := resolve(t.Context(), forge.New(), credential.Request{
-		Protocol: "https",
-		Host:     "gitlab.com",
+	got, err := resolve(t.Context(), forge.New(), "https://gitlab.com", credential.Request{
+		Host: "gitlab.com",
 	}, Options{}, configOverrides{ExpiryMargin: "bad", ExpiryMarginFound: true})
 
 	var missing *MissingConfigError
@@ -332,9 +329,8 @@ func TestResolveReportsMissingConfigWithItsFindings(t *testing.T) {
 func TestResolveRejectsACleartextEndpointOverride(t *testing.T) {
 	t.Parallel()
 
-	_, err := resolve(t.Context(), forge.New(), credential.Request{
-		Protocol: "https",
-		Host:     "github.com",
+	_, err := resolve(t.Context(), forge.New(), "https://github.com", credential.Request{
+		Host: "github.com",
 	}, Options{}, configOverrides{
 		ClientID:      "id",
 		ClientIDFound: true,
@@ -344,25 +340,12 @@ func TestResolveRejectsACleartextEndpointOverride(t *testing.T) {
 	require.ErrorIs(t, err, errInsecureEndpoint)
 }
 
-// TestResolveRejectsACleartextSelfHostedRemote covers a derived host.
-func TestResolveRejectsACleartextSelfHostedRemote(t *testing.T) {
-	t.Parallel()
-
-	_, err := resolve(canceledContext(t), forge.New(), credential.Request{
-		Protocol: "http",
-		Host:     "gitea.example.invalid",
-	}, Options{}, configOverrides{})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "derive oauth client")
-}
-
 // TestResolveDerivesASelfHostedGiteaWithoutConfiguration covers the no-setup case.
 func TestResolveDerivesASelfHostedGiteaWithoutConfiguration(t *testing.T) {
 	t.Parallel()
 
-	got, err := resolve(canceledContext(t), forge.New(), credential.Request{
-		Protocol: "https",
-		Host:     "gitea.example.invalid",
+	got, err := resolve(canceledContext(t), forge.New(), "https://gitea.example.invalid", credential.Request{
+		Host: "gitea.example.invalid",
 	}, Options{}, configOverrides{})
 	require.NoError(t, err)
 
@@ -529,6 +512,7 @@ func TestResolveReferenceRejectsAMalformedResult(t *testing.T) {
 		{base: "https:", ref: "//::"},
 		{base: "https:", ref: "/token"},
 		{base: "https://git.example.com", ref: "https:token"},
+		{base: "https://git.example.com", ref: "https://:443/token"},
 	}
 
 	for _, tt := range tests {
@@ -537,12 +521,50 @@ func TestResolveReferenceRejectsAMalformedResult(t *testing.T) {
 	}
 }
 
-// TestProtocolURLDefaultsToHTTPS covers a request without a protocol.
-func TestProtocolURLDefaultsToHTTPS(t *testing.T) {
+// TestRemoteURL covers the protocols and hosts a request can name.
+func TestRemoteURL(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "https://git.example.com", protocolURL("", "git.example.com"))
-	assert.Equal(t, "http://git.example.com", protocolURL("http", "git.example.com"))
+	const host = "git.example.com"
+
+	for _, protocol := range []string{"", "https", "HTTPS"} {
+		got, err := remoteURL(credential.Request{Protocol: protocol, Host: host})
+		require.NoError(t, err, "protocol %q", protocol)
+		assert.Equal(t, "https://git.example.com", got, "protocol %q", protocol)
+	}
+
+	for _, protocol := range []string{"http", "ftp", "smtp"} {
+		_, err := remoteURL(credential.Request{Protocol: protocol, Host: host})
+		require.ErrorIs(t, err, errInsecureRemote, "protocol %q", protocol)
+	}
+
+	for _, valid := range []string{"git.example.com:8443", "[2001:db8::1]:8443", "bücher.example"} {
+		got, err := remoteURL(credential.Request{Host: valid})
+		require.NoError(t, err, "host %q", valid)
+		assert.Equal(t, "https://"+valid, got)
+	}
+
+	for _, invalid := range []string{"", ":443", "a b", "git.example.com/x?", "user@git.example.com", "a:b"} {
+		_, err := remoteURL(credential.Request{Host: invalid})
+		require.ErrorIs(t, err, errMalformedRemote, "host %q", invalid)
+	}
+}
+
+// TestRemoteURLDoesNotShowTheHost checks a refused request cannot print part of
+// a password.
+//
+// Git splits https://user:pass/word@host at the first slash, so it asks for a
+// host named user:pass.
+func TestRemoteURLDoesNotShowTheHost(t *testing.T) {
+	t.Parallel()
+
+	for _, protocol := range []string{"https", "http"} {
+		for _, host := range []string{"user:hunter2", "user:hunter2@git.example.com", "hunter2 x"} {
+			_, err := remoteURL(credential.Request{Protocol: protocol, Host: host})
+			require.Error(t, err, "%s %q", protocol, host)
+			assert.NotContains(t, err.Error(), "hunter2", "%s %q", protocol, host)
+		}
+	}
 }
 
 // TestEnsureMentionsAppendsOnlyMissingKeys covers the hint suffix.
@@ -564,17 +586,20 @@ func TestJoinKeys(t *testing.T) {
 	assert.Empty(t, joinKeys(nil))
 }
 
-// TestAuthURLSuffix covers when a login hint is sent.
+// TestLoginHint covers when a login hint is sent.
 //
 // The oauth2 placeholder is this program's own username, not an account, so
 // sending it would preselect an account that does not exist.
-func TestAuthURLSuffix(t *testing.T) {
+func TestLoginHint(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "&login=octocat", authURLSuffix("octocat", "login"))
-	assert.Empty(t, authURLSuffix("", "login"))
-	assert.Empty(t, authURLSuffix("oauth2", "login"))
-	assert.Empty(t, authURLSuffix("octocat", ""))
+	assert.Equal(t,
+		[]oauth2.AuthCodeOption{oauth2.SetAuthURLParam("login", "octocat")},
+		loginHint("octocat", "login"),
+	)
+	assert.Empty(t, loginHint("", "login"))
+	assert.Empty(t, loginHint("oauth2", "login"))
+	assert.Empty(t, loginHint("octocat", ""))
 }
 
 // TestOAuthConfigCopiesTheScopes checks the config does not share the slice.

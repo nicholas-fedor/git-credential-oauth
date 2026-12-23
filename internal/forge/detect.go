@@ -26,10 +26,6 @@ const (
 // keep them off the self-hosted path. An unknown github.example.com host is
 // GitHub Enterprise.
 //
-// Only the forge side of a remote is recorded here. The protocol and host the
-// caller already has, and the scheme follows from the protocol, so neither is
-// carried on the result.
-//
 // Parameters:
 //   - reg: host registry. A nil registry is treated as a miss.
 //   - host: Git hostname, compared as given.

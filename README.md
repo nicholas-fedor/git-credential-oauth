@@ -186,7 +186,7 @@ This removes the helper lines `configure` wrote and nothing else. Stored tokens 
 
 ## Security
 
-The program writes no files and holds no credential after it exits. Every browser sign-in uses PKCE and a random `state` on a loopback redirect, and every OAuth endpoint must use HTTPS. See [Security](https://git-credential-oauth.nickfedor.com/security/).
+The program writes no files and holds no credential after it exits. Every browser sign-in uses PKCE and a random `state` on a loopback redirect, and every remote and OAuth endpoint must use HTTPS. See [Security](https://git-credential-oauth.nickfedor.com/security/).
 
 Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/nicholas-fedor/git-credential-oauth/security/advisories/new).
 

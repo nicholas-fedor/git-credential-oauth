@@ -8,31 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 
 	"golang.org/x/oauth2"
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
 )
-
-// AuthCodeRequestURL builds an authorization-code URL with PKCE S256.
-//
-// suffix is appended verbatim. Pass a leading ampersand when adding extra
-// query parameters. PKCE is always S256; callers do not choose the method.
-//
-// Parameters:
-//   - cfg: client configuration. RedirectURL is included when set.
-//   - state: CSRF state. Empty omits the parameter.
-//   - verifier: PKCE code verifier.
-//   - suffix: raw suffix appended to the URL.
-//
-// Returns:
-//   - string: authorization URL.
-func AuthCodeRequestURL(
-	cfg oauth2.Config,
-	state, verifier, suffix string,
-) string {
-	return cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier)) + suffix
-}
 
 // Acquire obtains a token, trying refresh before an interactive grant.
 //
@@ -153,7 +134,7 @@ func (a *ConfigAcquirer) acquireCode(
 		callback,
 		state,
 		verifier,
-		in.AuthURLSuffix,
+		in.AuthOptions,
 	)
 	if err != nil {
 		return Token{}, errors.Join(err, closeCallback(callback))
@@ -202,7 +183,8 @@ func startCodeCallback(
 
 // openCodeBrowser opens the authorization URL and returns the resolved config.
 //
-// The listener URL replaces a configured zero-port redirect.
+// The listener URL replaces a configured zero-port redirect. The request always
+// uses PKCE with S256.
 //
 // Parameters:
 //   - ctx: cancellation and deadline.
@@ -211,7 +193,7 @@ func startCodeCallback(
 //   - callback: listener whose RedirectURL replaces the configured redirect.
 //   - state: CSRF state.
 //   - verifier: PKCE verifier.
-//   - suffix: extra authorization URL query text.
+//   - options: extra authorization URL parameters.
 //
 // Returns:
 //   - oauth2.Config: config with the resolved redirect URL.
@@ -223,14 +205,18 @@ func openCodeBrowser(
 	callback Callback,
 	state string,
 	verifier string,
-	suffix string,
+	options []oauth2.AuthCodeOption,
 ) (oauth2.Config, error) {
 	// Use the resolved listener URL, not the configured zero-port URL.
 	resolved := cfg
 
 	resolved.RedirectURL = callback.RedirectURL()
 
-	authURL := AuthCodeRequestURL(resolved, state, verifier, suffix)
+	// The last option wins, so nothing can replace the PKCE challenge.
+	authURL := resolved.AuthCodeURL(
+		state,
+		append(slices.Clone(options), oauth2.S256ChallengeOption(verifier))...,
+	)
 
 	err := browser.Open(ctx, authURL)
 	if err != nil {
@@ -275,7 +261,7 @@ func waitCodeQuery(
 
 	authErr := query.Get("error")
 	if authErr != "" {
-		return "", fmt.Errorf("%w: %s", errAuthorization, authErr)
+		return "", fmt.Errorf("%w: %q", errAuthorization, authErr)
 	}
 
 	code := query.Get("code")
@@ -348,7 +334,7 @@ func exchangeCode(
 		oauth2.VerifierOption(verifier),
 	)
 	if err != nil {
-		return Token{}, fmt.Errorf("exchange code: %w", err)
+		return Token{}, fmt.Errorf("exchange code: %w", quoteBody(err))
 	}
 
 	return FromOAuth2(exchanged), nil

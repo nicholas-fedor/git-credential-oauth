@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/qrcode"
 )
@@ -66,13 +67,13 @@ func (prompter terminalPrompter) PromptDevice(
 	if verificationURIComplete == "" {
 		return writeString(
 			prompter.diag,
-			fmt.Sprintf(deviceCodeFormat, userCode, verificationURI),
+			fmt.Sprintf(deviceCodeFormat, oneLine(userCode), oneLine(verificationURI)),
 		)
 	}
 
 	err = writeString(
 		prompter.diag,
-		fmt.Sprintf(deviceScanFormat, userCode, verificationURI),
+		fmt.Sprintf(deviceScanFormat, oneLine(userCode), oneLine(verificationURI)),
 	)
 	if err != nil {
 		return err
@@ -84,4 +85,16 @@ func (prompter terminalPrompter) PromptDevice(
 	}
 
 	return nil
+}
+
+// oneLine replaces each run of whitespace in text with one space, so a server
+// cannot add lines of its own to the prompt.
+//
+// Parameters:
+//   - text: user code or verification URI from the server.
+//
+// Returns:
+//   - string: text on one line.
+func oneLine(text string) string {
+	return strings.Join(strings.Fields(text), " ")
 }

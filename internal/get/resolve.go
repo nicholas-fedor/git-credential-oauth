@@ -48,7 +48,6 @@ type applied struct {
 // resolution is a pure OAuth client ready for acquisition or a config error.
 type resolution struct {
 	Config        oauth2.Config
-	GitURL        string
 	MarginRaw     string
 	Detected      forge.Detected
 	Input         oauth.Input
@@ -59,11 +58,6 @@ type resolution struct {
 }
 
 const (
-	// defaultProtocol is used when the credential request omits protocol.
-	// An https remote is the only supported transport, so this matches
-	// schemeHTTPS rather than naming a second literal.
-	defaultProtocol = schemeHTTPS
-
 	// usernamePlaceholderOAuth2 is the forge placeholder username. Forwarding
 	// it as a login hint would send the placeholder to the provider in place of
 	// the operator.s real account.
@@ -88,6 +82,7 @@ const (
 // Parameters:
 //   - ctx: cancellation and request scope, used for metadata discovery.
 //   - reg: forge registry. Nil is an error.
+//   - gitURL: https URL of the Git remote root.
 //   - req: git credential request.
 //   - opts: bearer and device-flow options.
 //   - overrides: git config values already read for the URL.
@@ -98,6 +93,7 @@ const (
 func resolve(
 	ctx context.Context,
 	reg forge.Registry,
+	gitURL string,
 	req credential.Request,
 	opts Options,
 	overrides configOverrides,
@@ -106,7 +102,6 @@ func resolve(
 		return resolution{}, errNilRegistry
 	}
 
-	gitURL := protocolURL(req.Protocol, req.Host)
 	detected := forge.Detect(reg, req.Host, strings.Join(req.WWWAuth, "\n"))
 
 	client, redirect, err := resolveClient(
@@ -116,7 +111,7 @@ func resolve(
 		return resolution{}, err
 	}
 
-	partial := newResolution(detected, client, gitURL, overrides)
+	partial := newResolution(detected, client, overrides)
 
 	if configIncomplete(client) {
 		return partial, &MissingConfigError{
@@ -184,7 +179,6 @@ func resolveClient(
 // Parameters:
 //   - detected: host classification.
 //   - client: resolved client.
-//   - gitURL: absolute Git remote URL.
 //   - overrides: git config values already read for the URL.
 //
 // Returns:
@@ -192,7 +186,6 @@ func resolveClient(
 func newResolution(
 	detected forge.Detected,
 	client forge.Client,
-	gitURL string,
 	overrides configOverrides,
 ) resolution {
 	margin, marginUsable := parsedMargin(overrides)
@@ -202,7 +195,6 @@ func newResolution(
 		Client:        client,
 		Config:        oauth2.Config{},
 		Input:         oauth.Input{},
-		GitURL:        gitURL,
 		MarginRaw:     overrides.ExpiryMargin,
 		Scopes:        slices.Clone(client.Scopes),
 		Margin:        margin,
@@ -210,20 +202,32 @@ func newResolution(
 	}
 }
 
-// protocolURL joins protocol and host, defaulting an empty protocol to https.
+// remoteURL returns the https root of the remote Git asked about.
+//
+// A request without a protocol is treated as https. Errors leave out the host,
+// because Git puts the start of a password there when the password holds a
+// slash.
 //
 // Parameters:
-//   - protocol: URL scheme. Empty becomes https.
-//   - host: Git hostname.
+//   - req: git credential request.
 //
 // Returns:
-//   - string: scheme://host.
-func protocolURL(protocol, host string) string {
-	if protocol == "" {
-		protocol = defaultProtocol
+//   - string: https://host.
+//   - error: the request names a protocol other than https, or its host is not
+//     a host name with an optional port.
+func remoteURL(req credential.Request) (string, error) {
+	if req.Protocol != "" && !strings.EqualFold(req.Protocol, schemeHTTPS) {
+		return "", fmt.Errorf("%w, not %q", errInsecureRemote, req.Protocol)
 	}
 
-	return protocol + "://" + host
+	gitURL := schemeHTTPS + "://" + req.Host
+
+	parsed, err := url.Parse(gitURL)
+	if err != nil || parsed.Hostname() == "" || parsed.Host != req.Host {
+		return "", errMalformedRemote
+	}
+
+	return gitURL, nil
 }
 
 // lookupOrDerive returns a registry client or a derived self-hosted client.
@@ -467,7 +471,7 @@ func resolveReference(baseURL, ref string) (string, error) {
 	result := resolved.String()
 
 	_, reparseErr := url.Parse(result)
-	if resolved.Host == "" || reparseErr != nil {
+	if resolved.Hostname() == "" || reparseErr != nil {
 		return "", fmt.Errorf("%w: %q resolves to %q", errMalformedEndpoint, ref, result)
 	}
 
@@ -642,31 +646,31 @@ func oauthInput(
 	opts Options,
 ) oauth.Input {
 	return oauth.Input{
-		RefreshToken:  req.OAuthRefreshToken,
-		AuthURLSuffix: authURLSuffix(req.Username, detected.LoginHintParam()),
-		Device:        opts.Device,
-		DeviceFlow:    client.DeviceFlow,
-		PKCE:          client.PKCE,
+		RefreshToken: req.OAuthRefreshToken,
+		AuthOptions:  loginHint(req.Username, detected.LoginHintParam()),
+		Device:       opts.Device,
+		DeviceFlow:   client.DeviceFlow,
+		PKCE:         client.PKCE,
 	}
 }
 
-// authURLSuffix appends a login hint when the forge names a parameter.
+// loginHint returns the option that preselects username on the sign-in page.
 //
-// An empty username, the oauth2 username, or an empty parameter yields no
-// suffix.
+// There is no hint for an empty username, the oauth2 username, or a forge
+// without a parameter for it.
 //
 // Parameters:
 //   - username: git credential username.
 //   - param: authorization URL parameter name, such as login.
 //
 // Returns:
-//   - string: "&param=username", or empty.
-func authURLSuffix(username, param string) string {
+//   - []oauth2.AuthCodeOption: one option, or nil when there is no hint.
+func loginHint(username, param string) []oauth2.AuthCodeOption {
 	if username == "" || username == usernamePlaceholderOAuth2 || param == "" {
-		return ""
+		return nil
 	}
 
-	return "&" + param + "=" + username
+	return []oauth2.AuthCodeOption{oauth2.SetAuthURLParam(param, username)}
 }
 
 // offendingScopes returns GitLab-shaped scopes on a Gitea or Forgejo host.

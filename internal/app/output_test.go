@@ -29,14 +29,37 @@ func TestStdStreamsKeepsTheProtocolOnStdout(t *testing.T) {
 	assert.Equal(t, os.Stderr, out.Diag)
 }
 
-// TestWriteStringWrapsAFailure covers both outcomes.
-func TestWriteStringWrapsAFailure(t *testing.T) {
+// TestWriteStringReplacesControlCharacters checks a server cannot control the
+// terminal through an error or a device code.
+func TestWriteStringReplacesControlCharacters(t *testing.T) {
 	t.Parallel()
 
-	var buffer bytes.Buffer
+	tests := map[string]struct {
+		text string
+		want string
+	}{
+		"plain text":         {text: "Code: é 日本\n\tnext\n", want: "Code: é 日本\n\tnext\n"},
+		"escape sequence":    {text: "a\x1b[31mb\x1b]0;title\a", want: "a�[31mb�]0;title�"},
+		"overwritten line":   {text: "real\rfake\b", want: "real�fake�"},
+		"8-bit control":      {text: "a\u009b31m\x9b", want: "a�31m�"},
+		"reversed direction": {text: "https://example.com/\u202egpj.exe", want: "https://example.com/�gpj.exe"},
+	}
 
-	require.NoError(t, writeString(&buffer, "hello"))
-	assert.Equal(t, "hello", buffer.String())
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var buffer bytes.Buffer
+
+			require.NoError(t, writeString(&buffer, tt.text))
+			assert.Equal(t, tt.want, buffer.String())
+		})
+	}
+}
+
+// TestWriteStringWrapsAFailure checks the cause is kept.
+func TestWriteStringWrapsAFailure(t *testing.T) {
+	t.Parallel()
 
 	err := writeString(errDiagWriter{err: errOutput}, "hello")
 	require.ErrorIs(t, err, errOutput)

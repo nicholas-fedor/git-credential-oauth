@@ -82,10 +82,8 @@ const (
 
 // Get returns an ordered credential response for req.
 //
-// The work splits into four steps that each have their own failure mode: read
-// the operator's git config, resolve it to an OAuth client, acquire a token,
-// and emit the credential. Only the first and third can fail a request, which
-// is why resolve's warnings are collected before its error is checked.
+// A remote that is not https is refused before the Git config is read.
+// Warnings about the config are logged even when the request fails.
 //
 // Parameters:
 //   - ctx: cancellation and deadline for config lookup and token acquisition.
@@ -94,19 +92,24 @@ const (
 //
 // Returns:
 //   - credential.Response: ordered credential attributes.
-//   - error: missing configuration, config lookup failure, or token
-//     acquisition failure.
+//   - error: a refused remote, missing configuration, config lookup failure,
+//     or token acquisition failure.
 func (s Service) Get(
 	ctx context.Context,
 	req credential.Request,
 	opts Options,
 ) (credential.Response, error) {
-	overrides, err := s.readOverrides(ctx, protocolURL(req.Protocol, req.Host))
+	gitURL, err := remoteURL(req)
 	if err != nil {
 		return credential.Response{}, err
 	}
 
-	resolved, err := resolve(ctx, s.Deps.Forges, req, opts, overrides)
+	overrides, err := s.readOverrides(ctx, gitURL)
+	if err != nil {
+		return credential.Response{}, err
+	}
+
+	resolved, err := resolve(ctx, s.Deps.Forges, gitURL, req, opts, overrides)
 	s.noteWarnings(ctx, &resolved)
 
 	if err != nil {

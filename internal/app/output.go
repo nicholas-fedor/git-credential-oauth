@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"unicode"
 )
 
 // Output holds the disjoint streams a credential helper writes to.
@@ -40,16 +42,28 @@ func stdStreams() Output {
 	}
 }
 
-// writeString writes text to writer.
+// writeString writes text to writer without its control characters.
+//
+// Errors and device codes can hold text from a server, which could otherwise
+// rewrite what the terminal shows. Each character that is not visible becomes
+// U+FFFD. Newlines and tabs are kept.
 //
 // Parameters:
 //   - writer: destination stream.
-//   - text: exact bytes to write.
+//   - text: text to write.
 //
 // Returns:
 //   - error: wrapped write failure, or nil.
 func writeString(writer io.Writer, text string) error {
-	_, err := io.WriteString(writer, text)
+	visible := strings.Map(func(char rune) rune {
+		if char == '\n' || char == '\t' || unicode.IsGraphic(char) {
+			return char
+		}
+
+		return unicode.ReplacementChar
+	}, text)
+
+	_, err := io.WriteString(writer, visible)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errWriteDiagnostic, err)
 	}
@@ -64,7 +78,7 @@ func writeString(writer io.Writer, text string) error {
 //
 // Parameters:
 //   - writer: destination stream.
-//   - text: exact bytes to write.
+//   - text: text to write.
 func writeDiagnostic(writer io.Writer, text string) {
 	err := writeString(writer, text)
 	if err != nil {
