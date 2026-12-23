@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update golangci/golangci-lint-action action to v10 by @renovate[bot] in [#99](https://github.com/nicholas-fedor/git-credential-oauth/pull/99)
 - Update nicholas-fedor/actionlint-action action to v1.0.20 by @renovate[bot] in [#104](https://github.com/nicholas-fedor/git-credential-oauth/pull/104)
 
+### Fixed
+
+- Fix golangci-lint configuration check by @nicholas-fedor in [#108](https://github.com/nicholas-fedor/git-credential-oauth/pull/108)
+
 ## [0.1.3] - 2026-12-22
 
 ### Chores
