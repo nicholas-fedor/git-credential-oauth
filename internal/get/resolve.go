@@ -29,6 +29,10 @@ type configOverrides struct {
 	RedirectURL   string
 	ExpiryMargin  string
 
+	// Ignored lists the full keys whose value was dropped because it has no host
+	// scope.
+	Ignored []string
+
 	ClientIDFound      bool
 	ClientSecretFound  bool
 	ScopesFound        bool
@@ -52,6 +56,7 @@ type resolution struct {
 	Detected      forge.Detected
 	Input         oauth.Input
 	Scopes        []string
+	Ignored       []string
 	Client        forge.Client
 	Margin        time.Duration
 	MarginInvalid bool
@@ -117,7 +122,7 @@ func resolve(
 		return partial, &MissingConfigError{
 			Host:   req.Host,
 			GitURL: gitURL,
-			Hint:   missingConfigHint(detected, client, gitURL),
+			Hint:   missingConfigHint(detected, client, gitURL) + ignoredHint(overrides.Ignored),
 		}
 	}
 
@@ -197,6 +202,7 @@ func newResolution(
 		Input:         oauth.Input{},
 		MarginRaw:     overrides.ExpiryMargin,
 		Scopes:        slices.Clone(client.Scopes),
+		Ignored:       overrides.Ignored,
 		Margin:        margin,
 		MarginInvalid: overrides.ExpiryMarginFound && !marginUsable,
 	}
@@ -561,6 +567,22 @@ func missingConfigHint(
 		"oauthAuthURL",
 		"oauthTokenURL",
 	)
+}
+
+// ignoredHint names the keys that were set but not used, and says why.
+//
+// Parameters:
+//   - ignored: full keys dropped for having no host scope.
+//
+// Returns:
+//   - string: sentence with a leading space, or empty when no key was dropped.
+func ignoredHint(ignored []string) string {
+	if len(ignored) == 0 {
+		return ""
+	}
+
+	return " Ignored, because a key with no host scope applies to every remote: " +
+		joinKeys(ignored) + "."
 }
 
 // ensureMentions appends key names that hint does not already contain.

@@ -248,6 +248,18 @@ func TestMissingConfigHintNamesEndpointsOnceAnIDIsSet(t *testing.T) {
 	assert.NotContains(t, hint, "Register")
 }
 
+// TestIgnoredHint checks the sentence is added only when a key was dropped.
+func TestIgnoredHint(t *testing.T) {
+	t.Parallel()
+
+	assert.Empty(t, ignoredHint(nil))
+	assert.Equal(
+		t,
+		" Ignored, because a key with no host scope applies to every remote: credential.oauthClientSecret.",
+		ignoredHint([]string{keyClientSecret}),
+	)
+}
+
 // canceledContext returns a context that is already done.
 //
 // Resolving a self-hosted client fetches the server's metadata document. A

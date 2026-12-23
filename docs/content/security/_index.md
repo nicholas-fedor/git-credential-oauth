@@ -28,13 +28,14 @@ This program ships no OAuth application, and no client ID or secret except for G
 - **HTTPS remotes only.** Git sends the credential over the connection the remote uses, so a request for a remote with any other protocol is refused.
 - **Encrypted endpoints.** Every authorization, token, and device endpoint must use `https`, including one you configure. A redirect from an endpoint is followed only to an `https` address on the same host, so a redirect cannot send a code or client secret to another server.
 - **Endpoint keys need a host.** An endpoint key that names a server other than the remote is used only when it is scoped to a host. Otherwise any remote could receive a token for that server.
+- **Client keys need a host.** An unscoped client ID or secret is used only on a [known hostname](/forges/#how-a-host-is-classified). Any other remote could use it to receive a token from the forge that issued it.
 - **Published metadata is checked.** When a self-hosted server publishes its endpoints, the document is used only if it arrived over HTTPS and its issuer and every endpoint are on the host Git asked about. A document that names an endpoint twice is rejected.
 - **Issuer.** When the forge names itself in the redirect, as [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) describes, a name on a different host than the sign-in page is rejected.
 - **Device sign-in page.** With `--device`, the forge's sign-in page must use `https` and be on the host that issued the code. The code may hold only letters, digits, and hyphens. Otherwise the request fails before the code is shown. Setting `oauthDeviceAuthURL` to a URL that names a server lifts the host and code limits for that server.
 - **Text from a server.** Control characters in a server's error or device code are replaced before it is printed, so they cannot change what the terminal shows.
 - **Bounded requests.** Each request to the forge times out after two minutes.
 
-**Check the address of the consent page.** Every Gitea and Forgejo server knows this helper by the same client ID. A hostile server can redirect your browser to the consent page of another one, such as codeberg.org, and receive the resulting authorization code. The issuer check stops this only when the other server names itself in the redirect.
+**Check the address of the consent page.** Every Gitea and Forgejo server knows this helper by the same client ID. A hostile server can redirect your browser to the consent page of another one, such as codeberg.org, and receive the resulting authorization code. It can do the same with any other application that has no client secret, if it knows the client ID. The issuer check stops this only when the other server names itself in the redirect.
 
 **Check the address of the page where you enter a device code.** A hostile server can request a code from GitHub and show it to you as its own. If you approve it, that server receives a token for your GitHub account. The device sign-in page check cannot see where that page redirects your browser.
 

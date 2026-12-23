@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
@@ -66,7 +67,18 @@ func (l *recordingLogger) Warn(_ context.Context, msg string, args ...any) {
 	l.warnings = append(l.warnings, fmt.Sprint(append([]any{msg}, args...)...))
 }
 
-var errLookup = errors.New("lookup failed")
+// failingAcquirer rejects every sign-in.
+type failingAcquirer struct{}
+
+// Acquire returns errRejected.
+func (failingAcquirer) Acquire(context.Context, oauth2.Config, oauth.Input) (oauth.Token, error) {
+	return oauth.Token{}, errRejected
+}
+
+var (
+	errLookup   = errors.New("lookup failed")
+	errRejected = errors.New("client rejected")
+)
 
 // TestReadOverridesLoadsEveryKey checks each key reaches its field.
 //
@@ -256,14 +268,133 @@ func TestGetRefusesAnUnscopedEndpointKey(t *testing.T) {
 func TestGetStopsWhenTheScopeIsUnknown(t *testing.T) {
 	t.Parallel()
 
-	svc := Service{Deps: Deps{Config: &fakeConfig{
-		values:   map[string]string{keyTokenURL: "https://sso.example.com/token"},
-		scopeErr: errLookup,
-	}}}
+	for key, value := range map[string]string{
+		keyTokenURL: "https://sso.example.com/token",
+		keyClientID: "id",
+	} {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
 
-	_, err := svc.Get(t.Context(), credential.Request{Host: "git.example.com"}, Options{})
-	require.ErrorIs(t, err, errLookup)
-	assert.ErrorContains(t, err, keyTokenURL)
+			svc := Service{Deps: Deps{
+				Config: &fakeConfig{values: map[string]string{key: value}, scopeErr: errLookup},
+				Forges: forge.New(),
+			}}
+
+			_, err := svc.Get(canceledContext(t), credential.Request{Host: "git.example.invalid"}, Options{})
+			require.ErrorIs(t, err, errLookup)
+			assert.ErrorContains(t, err, key)
+		})
+	}
+}
+
+// TestIgnoreUnscopedClient checks which client IDs and secrets a remote may
+// receive.
+func TestIgnoreUnscopedClient(t *testing.T) {
+	t.Parallel()
+
+	const (
+		builtIn = "gitlab.com"
+		other   = "gitlab.example.com"
+	)
+
+	both := configOverrides{ClientID: "id", ClientIDFound: true, ClientSecret: "secret", ClientSecretFound: true}
+
+	tests := map[string]struct {
+		scoped map[string]string
+		host   string
+		want   configOverrides
+	}{
+		"built-in host": {
+			host: builtIn,
+			want: both,
+		},
+		"built-in host on the default port": {
+			host: builtIn + ":443",
+			want: both,
+		},
+		"built-in host in mixed case": {
+			host: "GitLab.com",
+			want: both,
+		},
+		"built-in name on another port": {
+			host: builtIn + ":8443",
+			want: configOverrides{Ignored: []string{keyClientID, keyClientSecret}},
+		},
+		"neither key scoped": {
+			host: other,
+			want: configOverrides{Ignored: []string{keyClientID, keyClientSecret}},
+		},
+		"only the client ID scoped": {
+			host:   other,
+			scoped: map[string]string{keyClientID: "id"},
+			want: configOverrides{
+				ClientID:      "id",
+				ClientIDFound: true,
+				Ignored:       []string{keyClientSecret},
+			},
+		},
+		"both keys scoped, with new values": {
+			host:   other,
+			scoped: map[string]string{keyClientID: "new-id", keyClientSecret: "new-secret"},
+			want: configOverrides{
+				ClientID:          "new-id",
+				ClientIDFound:     true,
+				ClientSecret:      "new-secret",
+				ClientSecretFound: true,
+			},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			svc := Service{Deps: Deps{Config: &fakeConfig{scoped: tt.scoped}, Forges: forge.New()}}
+
+			got, err := svc.ignoreUnscopedClient(t.Context(), "https://"+tt.host, both)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// TestGetDoesNotUseAnUnscopedClient checks the request stops and says why the
+// keys were not enough.
+func TestGetDoesNotUseAnUnscopedClient(t *testing.T) {
+	t.Parallel()
+
+	log := &recordingLogger{}
+	svc := Service{Deps: Deps{
+		Config: &fakeConfig{values: map[string]string{keyClientID: "id", keyClientSecret: "secret"}},
+		Forges: forge.New(),
+		Log:    log,
+	}}
+
+	_, err := svc.Get(canceledContext(t), credential.Request{Host: "gitlab.example.invalid"}, Options{})
+	require.ErrorIs(t, err, ErrMissingConfig)
+	require.ErrorContains(t, err, "credential.https://gitlab.example.invalid.oauthClientId")
+	require.ErrorContains(t, err, "applies to every remote: credential.oauthClientId and credential.oauthClientSecret.")
+	require.Len(t, log.warnings, 1)
+	assert.Contains(t, log.warnings[0], keyClientID)
+}
+
+// TestGetNamesAnIgnoredSecretWhenTheSignInFails checks a rejected client is
+// explained by the secret that was left out.
+func TestGetNamesAnIgnoredSecretWhenTheSignInFails(t *testing.T) {
+	t.Parallel()
+
+	svc := Service{Deps: Deps{
+		Config: &fakeConfig{
+			values: map[string]string{keyClientID: "id", keyClientSecret: "secret"},
+			scoped: map[string]string{keyClientID: "id"},
+		},
+		Auth:   failingAcquirer{},
+		Forges: forge.New(),
+	}}
+
+	_, err := svc.Get(canceledContext(t), credential.Request{Host: "github.example.invalid"}, Options{})
+	require.ErrorIs(t, err, errRejected)
+	assert.EqualError(t, err, "acquire oauth token: client rejected."+ignoredHint([]string{keyClientSecret}))
 }
 
 // TestAcquireWithoutAnAcquirer fails rather than panics.
@@ -278,11 +409,11 @@ func TestAcquireWithoutAnAcquirer(t *testing.T) {
 func TestWrapAcquireKeepsTheDeviceSentinel(t *testing.T) {
 	t.Parallel()
 
-	device := wrapAcquire(fmt.Errorf("inner: %w", oauth.ErrDeviceUnsupported))
+	device := wrapAcquire(fmt.Errorf("inner: %w", oauth.ErrDeviceUnsupported), nil)
 	require.ErrorIs(t, device, oauth.ErrDeviceUnsupported)
 	assert.Contains(t, device.Error(), "device flow unsupported")
 
-	other := wrapAcquire(errLookup)
+	other := wrapAcquire(errLookup, nil)
 	require.ErrorIs(t, other, errLookup)
 	assert.Contains(t, other.Error(), "acquire oauth token")
 }
