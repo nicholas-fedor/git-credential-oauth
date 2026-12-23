@@ -171,8 +171,8 @@ func TestLookupComparesServers(t *testing.T) {
 // TestLookupSharesOneGoogleSourceClient checks every Google Source host signs in
 // at Google.
 //
-// Git accepts one pair of keys for all of these hosts, so each of them has to
-// work without endpoint keys.
+// The documented setup has no endpoint keys, so each of them has to work without
+// any.
 func TestLookupSharesOneGoogleSourceClient(t *testing.T) {
 	t.Parallel()
 
@@ -182,6 +182,7 @@ func TestLookupSharesOneGoogleSourceClient(t *testing.T) {
 		"android.googlesource.com",
 		"chromium.googlesource.com",
 		"Chromium.GoogleSource.com:443",
+		"a.b.googlesource.com",
 	} {
 		client, ok := table.Lookup(host)
 		require.True(t, ok, "host %q", host)

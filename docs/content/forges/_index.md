@@ -131,12 +131,14 @@ git config --global credential.https://android.googlesource.com.oauthClientId <c
 git config --global credential.https://android.googlesource.com.oauthClientSecret <client secret>
 ```
 
-Git accepts a wildcard in the host, so one pair of keys can cover every `googlesource.com` host:
+Git accepts a wildcard in the host, so one pair of keys can cover every host directly under `googlesource.com`:
 
 ```bash
 git config --global 'credential.https://*.googlesource.com.oauthClientId' <client id>
 git config --global 'credential.https://*.googlesource.com.oauthClientSecret' <client secret>
 ```
+
+The wildcard matches one level only. A deeper name, such as `a.b.googlesource.com`, needs keys for that exact host.
 
 ## Anything else
 
