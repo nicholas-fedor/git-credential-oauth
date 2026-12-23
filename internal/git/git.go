@@ -6,6 +6,8 @@ package git
 import (
 	"context"
 	"errors"
+	"os"
+	"slices"
 	"strings"
 )
 
@@ -61,26 +63,14 @@ func (g *Git) Get(
 	ctx context.Context,
 	key, rawURL string,
 ) (string, bool, error) {
-	stdout, runErr := invoke(ctx, g.gitPath, g.env, []string{
+	stdout, runErr := invoke(ctx, g.gitPath, lookupEnv(g.env), []string{
 		"config",
 		"--get-urlmatch",
 		key,
 		rawURL,
 	})
-	if runErr != nil {
-		if absent(runErr, stdout) {
-			return "", false, nil
-		}
 
-		return "", false, runErr
-	}
-
-	value := strings.TrimSpace(stdout)
-	if value == "" {
-		return "", false, nil
-	}
-
-	return value, true, nil
+	return configValue(stdout, runErr)
 }
 
 // Run executes git with args and discards its output.
@@ -99,6 +89,86 @@ func (g *Git) Run(ctx context.Context, args ...string) error {
 	_, err := invoke(ctx, g.gitPath, nil, args)
 
 	return err
+}
+
+// Scoped reports whether the value [Git.Get] returns for key was set for a URL.
+//
+// A scoped key has the form credential.<url>.<name>. Any other key applies to
+// every remote.
+//
+// Parameters:
+//   - ctx: cancellation context for the git process.
+//   - key: git config key, such as credential.oauthClientId.
+//   - rawURL: URL used for urlmatch, such as https://example.com.
+//
+// Returns:
+//   - bool: true when a key scoped to a matching URL has a value.
+//   - error: non-nil when git failed for a reason other than a missing key.
+func (g *Git) Scoped(ctx context.Context, key, rawURL string) (bool, error) {
+	// -c overrides every other source, so the unscoped key is empty here. Git
+	// still prefers a scoped key over it.
+	stdout, runErr := invoke(ctx, g.gitPath, lookupEnv(g.env), []string{
+		"-c",
+		key + "=",
+		"config",
+		"--get-urlmatch",
+		key,
+		rawURL,
+	})
+
+	_, found, err := configValue(stdout, runErr)
+
+	return found, err
+}
+
+// lookupEnv returns the environment for a git config lookup.
+//
+// GIT_CONFIG is left out. It limits git config to one file and makes it ignore
+// -c, but other Git commands do not read it.
+//
+// See https://git-scm.com/docs/git-config#Documentation/git-config.txt-GITCONFIG.
+//
+// Parameters:
+//   - env: replacement environment, or nil to start from the process
+//     environment.
+//
+// Returns:
+//   - []string: a copy without GIT_CONFIG.
+func lookupEnv(env []string) []string {
+	if env == nil {
+		env = os.Environ()
+	}
+
+	return slices.DeleteFunc(slices.Clone(env), func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+
+		// Windows ignores the case of a variable name.
+		return strings.EqualFold(name, "GIT_CONFIG")
+	})
+}
+
+// configValue reads the outcome of a git config lookup.
+//
+// Parameters:
+//   - stdout: captured standard output.
+//   - runErr: error returned by invoke.
+//
+// Returns:
+//   - value: trimmed stdout when the key is set.
+//   - found: true when a non-empty value was read.
+//   - error: non-nil when git failed for a reason other than a missing key.
+func configValue(stdout string, runErr error) (string, bool, error) {
+	if runErr != nil {
+		if absent(runErr, stdout) {
+			return "", false, nil
+		}
+
+		return "", false, runErr
+	}
+
+	value := strings.TrimSpace(stdout)
+
+	return value, value != "", nil
 }
 
 // absent reports whether git config treated the key as unset.

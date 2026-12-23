@@ -11,10 +11,14 @@ These keys configure the OAuth client. All eight are read with `git config --get
 git config --global credential.https://gitlab.example.com.oauthClientId <client id>
 
 # Applies everywhere, as a fallback.
-git config --global credential.oauthClientId <client id>
+git config --global credential.oauthExpiryMargin 5m
 ```
 
 The most specific matching URL wins, so a host-scoped value overrides an unscoped one, and a host may be a wildcard such as `https://*.googlesource.com`. Values are trimmed, and an unset key is not an error.
+
+**Scope a client ID, a client secret, and an endpoint URL to a host.** Each belongs to one server, but an unscoped key applies to every remote. A hostile remote could use it to receive a token for that server.
+
+The helper refuses an unscoped `oauthAuthURL`, `oauthTokenURL`, or `oauthDeviceAuthURL` that names a server other than the remote. It does not check for an unscoped `oauthClientId` or `oauthClientSecret`. A path such as `/oauth/token` needs no scope, because it stays on the remote.
 
 Set these with `--global`. Git also reads `credential.*` keys from a repository's own config, but a key there applies only in that repository.
 
@@ -50,9 +54,9 @@ git config --global credential.https://github.com.oauthClientSecret <client secr
 
 Required only by the browser grant, and only on hosts whose application comes with a secret. GitHub, GitHub Enterprise Server, Bitbucket, and Google Source do. GitLab, Gitea, and Forgejo do not when the application is registered with its confidential option cleared, and neither does any PKCE-only server.
 
-**The device grant never sends a secret.** On a headless machine using `--device`, leave this unset.
+**The device grant needs no secret.** On a headless machine using `--device`, leave this unset. A secret that is set is still sent to the token endpoint.
 
-A secret for an application installed on users' machines cannot really be kept secret, and GitHub, Bitbucket, and Google treat it accordingly. Still keep it out of anything you share or publish, such as a dotfiles repository: anyone holding it can present your application's name on a consent page.
+A secret for an application installed on users' machines cannot really be kept secret, and GitHub, Bitbucket, and Google treat it accordingly. Still keep it out of anything you share or publish, such as a dotfiles repository: anyone holding it can present your application's name on a consent page. An unscoped secret is also sent to every server you sign in to.
 
 ## `oauthScopes`
 

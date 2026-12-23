@@ -39,7 +39,7 @@ The helper waits as long as it takes you to approve. Press Ctrl-C in the termina
 
 ## The device grant
 
-The device grant, [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628), signs in from a machine without a browser. The helper asks the forge for a code, prints the code and a URL on standard error, with a QR code when the forge provides a direct link, and polls until you approve on another device. GitHub sends no client secret for this grant.
+The device grant, [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628), signs in from a machine without a browser. The helper asks the forge for a code, prints the code and a URL on standard error, with a QR code when the forge provides a direct link, and polls until you approve on another device. GitHub needs no client secret for this grant.
 
 The URL must be on the host that issued the code, as [Security](/security/#sign-in-protections) explains.
 

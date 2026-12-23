@@ -25,4 +25,16 @@ type ConfigReader interface {
 		ctx context.Context,
 		key, rawURL string,
 	) (value string, found bool, err error)
+
+	// Scoped reports whether the value of key was set for a URL.
+	//
+	// Parameters:
+	//   - ctx: cancellation and deadline.
+	//   - key: full git config key, including the credential prefix.
+	//   - rawURL: git URL used for urlmatch lookup.
+	//
+	// Returns:
+	//   - bool: false when the value applies to every remote.
+	//   - error: non-nil when the lookup failed.
+	Scoped(ctx context.Context, key, rawURL string) (bool, error)
 }

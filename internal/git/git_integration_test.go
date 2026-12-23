@@ -34,6 +34,86 @@ func TestReaderGet(t *testing.T) {
 	require.Empty(t, value)
 }
 
+// TestReaderScoped checks which form of a key supplied the value.
+//
+// A scoped key counts even when the unscoped key has the same value or comes
+// later in the file.
+func TestReaderScoped(t *testing.T) {
+	const (
+		setting  = "\n\toauthTokenURL = https://sso.example.com/token\n"
+		unscoped = "[credential]" + setting
+		scoped   = `[credential "` + exampleHost + `"]` + setting
+		wildcard = `[credential "https://*.com"]` + setting
+		other    = `[credential "https://other.example"]` + setting
+	)
+
+	tests := map[string]struct {
+		body string
+		want bool
+	}{
+		"unset":                 {body: "", want: false},
+		"unscoped":              {body: unscoped, want: false},
+		"scoped":                {body: scoped, want: true},
+		"scoped, then unscoped": {body: scoped + unscoped, want: true},
+		"unscoped, then scoped": {body: unscoped + scoped, want: true},
+		"wildcard":              {body: wildcard, want: true},
+		"another host":          {body: unscoped + other, want: false},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			reader := git.New(isolatedGit(t, tt.body))
+
+			got, err := reader.Scoped(t.Context(), git.OAuthTokenURL, exampleHost)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// TestReaderScopedSeesTheEnvironment checks an unscoped key set outside the
+// config files.
+func TestReaderScopedSeesTheEnvironment(t *testing.T) {
+	reader := git.New(isolatedGit(t, ""))
+
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", git.OAuthTokenURL)
+	t.Setenv("GIT_CONFIG_VALUE_0", "https://sso.example.com/token")
+
+	_, found, err := reader.Get(t.Context(), git.OAuthTokenURL, exampleHost)
+	require.NoError(t, err)
+	require.True(t, found)
+
+	scoped, err := reader.Scoped(t.Context(), git.OAuthTokenURL, exampleHost)
+	require.NoError(t, err)
+	require.False(t, scoped)
+}
+
+// TestReaderIgnoresGitConfigVariable checks both lookups read the files that Git
+// reads, and not the one named by GIT_CONFIG.
+//
+// Git config ignores -c for that file, so an unscoped key in it would count as
+// scoped.
+func TestReaderIgnoresGitConfigVariable(t *testing.T) {
+	const unscoped = "[credential]\n\toauthTokenURL = https://sso.example.com/token\n"
+
+	reader := git.New(isolatedGit(t, unscoped))
+
+	other := filepath.Join(t.TempDir(), "other")
+	err := os.WriteFile(other, []byte(unscoped+exampleConfig()), 0o600)
+	require.NoError(t, err)
+
+	t.Setenv("GIT_CONFIG", other)
+
+	_, found, err := reader.Get(t.Context(), git.OAuthClientID, exampleHost)
+	require.NoError(t, err)
+	require.False(t, found)
+
+	scoped, err := reader.Scoped(t.Context(), git.OAuthTokenURL, exampleHost)
+	require.NoError(t, err)
+	require.False(t, scoped)
+}
+
 func TestRunnerUnsetMissingKey(t *testing.T) {
 	gitPath := isolatedGit(t, exampleConfig())
 	runner := git.New(gitPath)
@@ -67,6 +147,9 @@ func TestReaderBrokenConfig(t *testing.T) {
 	require.NotEqual(t, git.ExitNotFound, gitErr.ExitCode)
 	require.NotEqual(t, git.ExitNeverStarted, gitErr.ExitCode)
 	require.NotEmpty(t, gitErr.Stderr)
+
+	_, err = reader.Scoped(t.Context(), git.OAuthClientID, exampleHost)
+	require.ErrorAs(t, err, &gitErr)
 }
 
 func TestNeverStarted(t *testing.T) {

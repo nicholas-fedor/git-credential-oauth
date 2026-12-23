@@ -126,3 +126,75 @@ func (_c *MockConfigReader_Get_Call) RunAndReturn(run func(ctx context.Context, 
 	_c.Call.Return(run)
 	return _c
 }
+
+// Scoped provides a mock function for the type MockConfigReader
+func (_mock *MockConfigReader) Scoped(ctx context.Context, key string, rawURL string) (bool, error) {
+	ret := _mock.Called(ctx, key, rawURL)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Scoped")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (bool, error)); ok {
+		return returnFunc(ctx, key, rawURL)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) bool); ok {
+		r0 = returnFunc(ctx, key, rawURL)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, key, rawURL)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockConfigReader_Scoped_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Scoped'
+type MockConfigReader_Scoped_Call struct {
+	*mock.Call
+}
+
+// Scoped is a helper method to define mock.On call
+//   - ctx context.Context
+//   - key string
+//   - rawURL string
+func (_e *MockConfigReader_Expecter) Scoped(ctx any, key any, rawURL any) *MockConfigReader_Scoped_Call {
+	return &MockConfigReader_Scoped_Call{Call: _e.mock.On("Scoped", ctx, key, rawURL)}
+}
+
+func (_c *MockConfigReader_Scoped_Call) Run(run func(ctx context.Context, key string, rawURL string)) *MockConfigReader_Scoped_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockConfigReader_Scoped_Call) Return(b bool, err error) *MockConfigReader_Scoped_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockConfigReader_Scoped_Call) RunAndReturn(run func(ctx context.Context, key string, rawURL string) (bool, error)) *MockConfigReader_Scoped_Call {
+	_c.Call.Return(run)
+	return _c
+}
