@@ -101,8 +101,21 @@ func TestDeviceAuthURL(t *testing.T) {
 	require.ErrorIs(t, err, errInsecureGitURL)
 }
 
-// TestHTTPSEndpointRejectsEveryCleartextURL covers each published endpoint.
-func TestHTTPSEndpointRejectsEveryCleartextURL(t *testing.T) {
+// TestSameHost covers case and the default port.
+func TestSameHost(t *testing.T) {
+	t.Parallel()
+
+	assert.True(t, SameHost("git.example.com", "GIT.example.com"))
+	assert.True(t, SameHost("git.example.com:443", "git.example.com"))
+	assert.True(t, SameHost("[::1]", "[::1]:443"))
+	assert.False(t, SameHost("git.example.com:8443", "git.example.com"))
+	assert.False(t, SameHost("git.example.com", "codeberg.org"))
+	assert.False(t, SameHost("", "git.example.com"))
+}
+
+// TestPublishedEndpointRejectsUnusableURLs covers endpoints that do not parse
+// or are not absolute.
+func TestPublishedEndpointRejectsUnusableURLs(t *testing.T) {
 	t.Parallel()
 
 	base := Metadata{
@@ -111,21 +124,21 @@ func TestHTTPSEndpointRejectsEveryCleartextURL(t *testing.T) {
 		DeviceAuthorizationEndpoint: "https://git.example.com/device",
 	}
 
-	endpoint, err := httpsEndpoint(KindGitLab, base)
+	endpoint, err := publishedEndpoint(KindGitLab, "git.example.com", base)
 	require.NoError(t, err)
 	assert.Equal(t, base.DeviceAuthorizationEndpoint, endpoint.DeviceAuthURL)
 
 	unparseable := base
 	unparseable.TokenEndpoint = "https://git.example.com/%zz"
 
-	_, err = httpsEndpoint(KindGitLab, unparseable)
-	require.ErrorIs(t, err, errInsecureGitURL)
+	_, err = publishedEndpoint(KindGitLab, "git.example.com", unparseable)
+	require.ErrorIs(t, err, errParseGitURL)
 
 	relative := base
 	relative.AuthorizationEndpoint = "/authorize"
 
-	_, err = httpsEndpoint(KindGitLab, relative)
-	require.ErrorIs(t, err, errInsecureGitURL, "a relative endpoint has no https scheme")
+	_, err = publishedEndpoint(KindGitLab, "git.example.com", relative)
+	require.ErrorIs(t, err, errMalformedGitURL, "a relative endpoint has no host")
 }
 
 // TestAuthStyleFor sends Gitea-layout credentials in the request body.

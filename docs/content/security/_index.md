@@ -25,9 +25,12 @@ This program ships no OAuth application, and no client ID or secret except for G
 - **PKCE.** Every browser sign-in sends an S256 code challenge, so an intercepted authorization code cannot be exchanged without the verifier this process holds.
 - **State.** Every sign-in carries a random `state`, and a redirect that does not match is rejected.
 - **Loopback redirect.** The local server binds `127.0.0.1` only, on a port the system chooses for each sign-in, and stops when the sign-in ends. Unless you set `oauthRedirectURL`, there is no fixed port for another program to claim first.
-- **Encrypted endpoints.** Every authorization, token, and device endpoint must use `https`. An endpoint you configure with `http` is refused, and so is a self-hosted remote with an `http` URL.
-- **Published metadata is checked.** When a self-hosted server publishes its endpoints, the document is used only if its issuer is the host that served it, and a document that names an endpoint twice is rejected.
+- **Encrypted endpoints.** Every authorization, token, and device endpoint must use `https`. An endpoint you configure with `http` is refused, and so is a self-hosted remote with an `http` URL. A redirect from an endpoint to an `http` address is refused too.
+- **Published metadata is checked.** When a self-hosted server publishes its endpoints, the document is used only if it arrived over HTTPS and its issuer and every endpoint are on the host Git asked about. A document that names an endpoint twice is rejected.
+- **Issuer.** When the forge names itself in the redirect, as [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) describes, a name on a different host than the sign-in page is rejected.
 - **Bounded requests.** Each request to the forge times out after two minutes.
+
+**Check the address of the consent page.** Every Gitea and Forgejo server knows this helper by the same client ID. A hostile server can redirect your browser to the consent page of another one, such as codeberg.org, and receive the resulting authorization code. The issuer check stops this only when the other server names itself in the redirect. Approve a sign-in only when the consent page is on the host you are cloning from or pushing to.
 
 Use HTTPS remotes. The helper answers the host Git asks about, and Git sends the credential over the connection the remote uses.
 

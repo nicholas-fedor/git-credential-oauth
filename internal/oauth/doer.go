@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
 )
 
 // Doer sends an HTTP request.
@@ -64,34 +66,35 @@ func (t doerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// withTimeout bounds a client that has no timeout of its own.
+// boundClient returns a copy of client that is safe for OAuth requests.
 //
-// A caller that chose a timeout keeps it. The copy matters because setting the
-// field on the caller's client would change behavior for anything else sharing
-// it.
+// A client with no timeout gets a 2-minute one. A redirect to a cleartext URL is
+// refused, because a 307 or 308 response would resend the code or refresh token
+// and the client secret to it. The copy keeps both settings off a client the
+// caller may share.
 //
 // Parameters:
-//   - client: client that may lack a timeout.
+//   - client: client to copy.
 //
 // Returns:
-//   - *[http.Client]: client with a bounded timeout.
-func withTimeout(client *http.Client) *http.Client {
-	if client.Timeout != 0 {
-		return client
-	}
-
+//   - *[http.Client]: client with a timeout and an https-only redirect policy.
+func boundClient(client *http.Client) *http.Client {
 	bounded := *client
 
-	bounded.Timeout = requestTimeout
+	bounded.CheckRedirect = forge.CheckRedirect
+
+	if bounded.Timeout == 0 {
+		bounded.Timeout = requestTimeout
+	}
 
 	return &bounded
 }
 
 // withDoer returns ctx bound to doer as the oauth2 HTTP client.
 //
-// A nil doer leaves ctx unchanged. A [http.Client] is injected directly. Any
-// other Doer is wrapped in a client whose transport calls Do. Either way the
-// client that reaches oauth2 has a bounded timeout.
+// A nil doer leaves ctx unchanged. Any Doer other than a [http.Client] is
+// wrapped in a client whose transport calls Do. Either way the client that
+// reaches oauth2 has a timeout and follows redirects only to https.
 //
 // Parameters:
 //   - ctx: parent context.
@@ -105,16 +108,9 @@ func withDoer(ctx context.Context, doer Doer) context.Context {
 	}
 
 	client, ok := doer.(*http.Client)
-	if ok {
-		return context.WithValue(ctx, oauth2.HTTPClient, withTimeout(client))
+	if !ok {
+		client = &http.Client{Transport: doerTransport{doer: doer}}
 	}
 
-	return context.WithValue(
-		ctx,
-		oauth2.HTTPClient,
-		&http.Client{
-			Transport: doerTransport{doer: doer},
-			Timeout:   requestTimeout,
-		},
-	)
+	return context.WithValue(ctx, oauth2.HTTPClient, boundClient(client))
 }

@@ -355,7 +355,8 @@ func applyOverrides(
 
 // applyEndpointOverrides resolves found endpoint URLs against gitURL.
 //
-// An empty configured value clears that URL.
+// An empty configured value clears that URL. A configured device URL turns the
+// device grant on, and a cleared one turns it off.
 //
 // Parameters:
 //   - client: client whose endpoint is copied and updated.
@@ -363,7 +364,7 @@ func applyOverrides(
 //   - overrides: auth, token, and device URL overrides.
 //
 // Returns:
-//   - forge.Client: client with updated endpoint URLs.
+//   - forge.Client: client with updated endpoint URLs and device grant.
 //   - error: a configured URL could not be resolved.
 func applyEndpointOverrides(
 	client forge.Client,
@@ -397,6 +398,7 @@ func applyEndpointOverrides(
 		}
 
 		updated.Endpoint.DeviceAuthURL = resolved
+		updated.DeviceFlow = resolved != ""
 	}
 
 	return updated, nil
