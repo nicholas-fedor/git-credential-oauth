@@ -30,6 +30,12 @@ type Input struct {
 	// Device without DeviceFlow returns [ErrDeviceUnsupported].
 	DeviceFlow bool
 
+	// DeviceHostConfigured reports that the user named the device endpoint's
+	// server.
+	//
+	// The sign-in page may then be on another host, and any code is accepted.
+	DeviceHostConfigured bool
+
 	// PKCE is informational.
 	//
 	// The authorization-code grant always uses S256, regardless of this field.
@@ -69,7 +75,8 @@ type ConfigAcquirer struct {
 	// Doer is the HTTP client for token requests.
 	//
 	// Nil uses the default client. An [http.Client] is copied, and the copy
-	// follows only https redirects, whatever the client's own redirect policy.
+	// follows only https redirects on the same host, whatever the client's own
+	// redirect policy.
 	Doer Doer
 
 	// Log receives diagnostic events. Nil is a no-op.

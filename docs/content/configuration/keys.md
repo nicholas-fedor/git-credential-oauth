@@ -119,6 +119,10 @@ Needed when your instance supports the device grant at a non-standard path. GitL
 
 A host with no device endpoint cannot use `--device` and says so rather than falling back to a browser.
 
+A value that names a server lets that server send you to a sign-in page on another host. Both `https://sso.example.com/device/code` and `//sso.example.com/device/code` name one. **Use either form only for a server you trust.** Some providers need it. Google's endpoint is on `oauth2.googleapis.com` and its page is on `www.google.com`.
+
+A path such as `/device/code` names no server, so the limits on the page's host and the code still apply. [Security](/security/#sign-in-protections) describes them.
+
 ## `oauthRedirectURL`
 
 Overrides the loopback redirect URI this helper uses.

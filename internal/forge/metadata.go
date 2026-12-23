@@ -74,8 +74,8 @@ var (
 	// errMetadataIssuer means the document named a different host.
 	errMetadataIssuer = errors.New("authorization server metadata issuer")
 
-	// errRedirect means a request was redirected to a URL that is not https, or
-	// was redirected too many times.
+	// errRedirect means a request was redirected to a URL that is not https or
+	// is on another host, or was redirected too many times.
 	errRedirect = errors.New("redirect refused")
 )
 
@@ -90,8 +90,8 @@ var (
 // A missing document is not a failure. Most forges do not publish one, so the
 // caller falls back to the built-in or derived client.
 //
-// The document is only ever read over https. It decides where the user signs
-// in, so a redirect to a cleartext URL is an error.
+// The document is only ever read over https and from host. It decides where the
+// user signs in, so a redirect to a cleartext URL or another host is an error.
 //
 // Parameters:
 //   - ctx: cancellation and deadline for the fetch.
@@ -187,10 +187,12 @@ func issuerHostPath(host string) string {
 	return schemeHTTPS + "://" + host + metadataPath
 }
 
-// CheckRedirect allows up to 10 redirects, each to an https URL.
+// CheckRedirect allows up to 10 redirects, each to an https URL on the host
+// that was first asked.
 //
 // It is the redirect policy for every request to a forge. Assign it to
-// [http.Client.CheckRedirect].
+// [http.Client.CheckRedirect]. Another host could otherwise receive a code or
+// client secret, or answer for a server the user trusts.
 //
 // Parameters:
 //   - req: request the redirect would send.
@@ -201,6 +203,10 @@ func issuerHostPath(host string) string {
 func CheckRedirect(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != schemeHTTPS {
 		return fmt.Errorf("%w: %q is not https", errRedirect, req.URL)
+	}
+
+	if !SameHost(req.URL.Host, via[0].URL.Host) {
+		return fmt.Errorf("%w: %q is not %q", errRedirect, req.URL.Host, via[0].URL.Host)
 	}
 
 	if len(via) >= maxRedirects {

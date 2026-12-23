@@ -122,7 +122,7 @@ func resolve(
 	}
 
 	partial.Config = oauthConfig(client, redirect)
-	partial.Input = oauthInput(req, detected, client, opts)
+	partial.Input = oauthInput(req, detected, client, overrides, opts)
 
 	return partial, nil
 }
@@ -635,6 +635,7 @@ func oauthConfig(client forge.Client, redirectURL string) oauth2.Config {
 //   - detected: host classification. LoginHintParam names the auth URL
 //     parameter.
 //   - client: client whose device-flow and PKCE flags are copied.
+//   - overrides: git config values. Only the device endpoint is used.
 //   - opts: device-flow option.
 //
 // Returns:
@@ -643,15 +644,33 @@ func oauthInput(
 	req credential.Request,
 	detected forge.Detected,
 	client forge.Client,
+	overrides configOverrides,
 	opts Options,
 ) oauth.Input {
 	return oauth.Input{
-		RefreshToken: req.OAuthRefreshToken,
-		AuthOptions:  loginHint(req.Username, detected.LoginHintParam()),
-		Device:       opts.Device,
-		DeviceFlow:   client.DeviceFlow,
-		PKCE:         client.PKCE,
+		RefreshToken:         req.OAuthRefreshToken,
+		AuthOptions:          loginHint(req.Username, detected.LoginHintParam()),
+		Device:               opts.Device,
+		DeviceFlow:           client.DeviceFlow,
+		DeviceHostConfigured: namesHost(overrides.DeviceAuthURL),
+		PKCE:                 client.PKCE,
 	}
+}
+
+// namesHost reports whether a configured endpoint names its server.
+//
+// A path resolves against whichever remote Git asks about, so it does not show
+// that the user trusts that server.
+//
+// Parameters:
+//   - ref: configured URL. Empty names no server.
+//
+// Returns:
+//   - bool: true when ref has a host.
+func namesHost(ref string) bool {
+	parsed, err := url.Parse(ref)
+
+	return err == nil && parsed.Host != ""
 }
 
 // loginHint returns the option that preselects username on the sign-in page.

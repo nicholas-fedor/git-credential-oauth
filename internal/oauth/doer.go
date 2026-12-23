@@ -68,16 +68,16 @@ func (t doerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // boundClient returns a copy of client that is safe for OAuth requests.
 //
-// A client with no timeout gets a 2-minute one. A redirect to a cleartext URL is
-// refused, because a 307 or 308 response would resend the code or refresh token
-// and the client secret to it. The copy keeps both settings off a client the
-// caller may share.
+// A client with no timeout gets a 2-minute one. A redirect to a cleartext URL or
+// another host is refused, because a 307 or 308 response would resend the code
+// or refresh token and the client secret to it. The copy keeps both settings off
+// a client the caller may share.
 //
 // Parameters:
 //   - client: client to copy.
 //
 // Returns:
-//   - *[http.Client]: client with a timeout and an https-only redirect policy.
+//   - *[http.Client]: client with a timeout and the forge redirect policy.
 func boundClient(client *http.Client) *http.Client {
 	bounded := *client
 
@@ -94,7 +94,8 @@ func boundClient(client *http.Client) *http.Client {
 //
 // A nil doer leaves ctx unchanged. Any Doer other than a [http.Client] is
 // wrapped in a client whose transport calls Do. Either way the client that
-// reaches oauth2 has a timeout and follows redirects only to https.
+// reaches oauth2 has a timeout and follows redirects only to https on the same
+// host.
 //
 // Parameters:
 //   - ctx: parent context.
