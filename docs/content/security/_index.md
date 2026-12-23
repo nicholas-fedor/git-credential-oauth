@@ -29,10 +29,15 @@ This program ships no OAuth application, and no client ID or secret except for G
 - **Encrypted endpoints.** Every authorization, token, and device endpoint must use `https`, including one you configure. A redirect from an endpoint to an `http` address is refused too.
 - **Published metadata is checked.** When a self-hosted server publishes its endpoints, the document is used only if it arrived over HTTPS and its issuer and every endpoint are on the host Git asked about. A document that names an endpoint twice is rejected.
 - **Issuer.** When the forge names itself in the redirect, as [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) describes, a name on a different host than the sign-in page is rejected.
+- **Device sign-in page.** With `--device`, the forge's sign-in page must use `https` and be on the host that issued the code. The code may hold only letters, digits, and hyphens. Otherwise the request fails before the code is shown. Setting `oauthDeviceAuthURL` to a URL that names a server lifts the host and code limits for that server.
 - **Text from a server.** Control characters in a server's error or device code are replaced before it is printed, so they cannot change what the terminal shows.
 - **Bounded requests.** Each request to the forge times out after two minutes.
 
-**Check the address of the consent page.** Every Gitea and Forgejo server knows this helper by the same client ID. A hostile server can redirect your browser to the consent page of another one, such as codeberg.org, and receive the resulting authorization code. The issuer check stops this only when the other server names itself in the redirect. Approve a sign-in only when the consent page is on the host you are cloning from or pushing to.
+**Check the address of the consent page.** Every Gitea and Forgejo server knows this helper by the same client ID. A hostile server can redirect your browser to the consent page of another one, such as codeberg.org, and receive the resulting authorization code. The issuer check stops this only when the other server names itself in the redirect.
+
+**Check the address of the page where you enter a device code.** A hostile server can request a code from GitHub and show it to you as its own. If you approve it, that server receives a token for your GitHub account. The device sign-in page check cannot see where that page redirects your browser.
+
+In both cases, check the page's host before you approve or enter a code. It should be the host you are cloning from or pushing to. Some forges sign you in on another host, as Google Source does on `accounts.google.com`. Continue on another host only after you confirm that it is your forge's sign-in host. Use a source you already trust, such as the forge's documentation, and not the page or the helper's message.
 
 ## Releases
 

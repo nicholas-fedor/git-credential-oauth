@@ -27,6 +27,12 @@ var (
 	// See https://datatracker.ietf.org/doc/html/rfc8628.
 	ErrDeviceUnsupported = errors.New("device authorization is not supported")
 
+	// ErrUntrustedDevice is returned when a device authorization response could
+	// send the user to another server.
+	//
+	// See https://datatracker.ietf.org/doc/html/rfc8628#section-3.2.
+	ErrUntrustedDevice = errors.New("untrusted device sign-in")
+
 	// errNilBrowser is returned when the code grant has no browser.
 	errNilBrowser = errors.New("browser is nil")
 

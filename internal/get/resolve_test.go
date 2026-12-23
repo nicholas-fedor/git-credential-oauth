@@ -303,6 +303,41 @@ func TestResolveCompletesABuiltInHostFromOverrides(t *testing.T) {
 	assert.Equal(t, DefaultExpiryMargin, got.Margin)
 }
 
+// TestResolveMarksAConfiguredDeviceHost checks that only a value with a host
+// counts as naming the device endpoint's server.
+//
+// A path resolves against any remote, including a hostile one.
+func TestResolveMarksAConfiguredDeviceHost(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		configured string
+		want       bool
+	}{
+		"full URL":             {configured: "https://sso.example.com/device/code", want: true},
+		"URL without a scheme": {configured: "//sso.example.com/device/code", want: true},
+		"path":                 {configured: "/device/code", want: false},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := resolve(t.Context(), forge.New(), "https://github.com", credential.Request{
+				Host: "github.com",
+			}, Options{Device: true}, configOverrides{
+				ClientID:           "id",
+				ClientIDFound:      true,
+				DeviceAuthURL:      tt.configured,
+				DeviceAuthURLFound: true,
+			})
+			require.NoError(t, err)
+			assert.True(t, got.Input.DeviceFlow)
+			assert.Equal(t, tt.want, got.Input.DeviceHostConfigured)
+		})
+	}
+}
+
 // TestResolveReportsMissingConfigWithItsFindings checks a partial result.
 //
 // The caller logs warnings even when the request fails, so the partial

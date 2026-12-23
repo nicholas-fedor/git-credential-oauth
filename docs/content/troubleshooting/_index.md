@@ -112,6 +112,14 @@ The browser returned to the helper with a different sign-in than the one it star
 
 The sign-in was answered by a different server than the one the helper opened. The message names both. Do not retry until you know why the first server sent you to the second. If your forge does sign in through another host, set `oauthAuthURL` and `oauthTokenURL` to that host as [Configuration keys](/configuration/keys/) describes.
 
+### `untrusted device sign-in`
+
+The server's answer to `--device` could send you to a different server, so the helper stopped before it showed a code. The message gives the reason:
+
+- **The sign-in page is on another host.** A hostile server does this to receive a token for your account on that host. Do not retry until you know why the server named it. If your forge does keep its sign-in page on another host, set `oauthDeviceAuthURL` to the full URL of its device endpoint as [Configuration keys](/configuration/keys/#oauthdeviceauthurl) describes.
+- **The sign-in page is not a plain https URL.** The address is missing or uses `http`. It could also contain a user name, or a character a URL cannot hold, such as a space. The forge has to correct it.
+- **The code may hold only letters, digits, and hyphens.** A code with other text could name another address. If your forge does issue such codes, setting `oauthDeviceAuthURL` to a full URL allows them.
+
 ### The forge shows an error instead of a consent page
 
 - **The redirect URI is wrong or not registered.** Register exactly `http://127.0.0.1`, with no port or path. Forges accept any port on a loopback address.
