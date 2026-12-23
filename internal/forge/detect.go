@@ -28,12 +28,15 @@ const (
 //
 // Parameters:
 //   - reg: host registry. A nil registry is treated as a miss.
-//   - host: Git hostname, compared as given.
+//   - host: Git hostname. Case and port 443 are ignored.
 //   - wwwAuth: WWW-Authenticate header, possibly with several challenges.
 //
 // Returns:
-//   - detected: kind, host, and realm.
+//   - detected: kind, host, and realm. The host is in lowercase and without port
+//     443.
 func Detect(reg Registry, host, wwwAuth string) Detected {
+	host = canonicalHost(host)
+
 	realm, _ := ParseChallenge(wwwAuth)
 
 	return Detected{

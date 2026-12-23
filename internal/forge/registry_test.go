@@ -140,23 +140,26 @@ func TestNewEnablesPKCEForEveryHost(t *testing.T) {
 	}
 }
 
-// TestLookupIsCaseSensitive documents how host names are compared.
+// TestLookupComparesServers checks every spelling of one server is found.
 //
 // A registry hit must beat the subdomain-prefix path, so github.com and
 // gitea.com cannot be treated as self-hosted.
-func TestLookupIsCaseSensitive(t *testing.T) {
+func TestLookupComparesServers(t *testing.T) {
 	t.Parallel()
 
-	table := New()
+	table := New().With(Client{Host: "Git.Example.com:443"})
 
-	_, ok := table.Lookup("github.com")
-	assert.True(t, ok, "exact host matches")
-
-	_, ok = table.Lookup("GitHub.com")
-	assert.False(t, ok, "host comparison is case-sensitive")
-
-	_, ok = table.Lookup("unknown.example.com")
-	assert.False(t, ok, "unregistered host misses")
+	for host, want := range map[string]bool{
+		"github.com":          true,
+		"GitHub.com":          true,
+		"github.com:443":      true,
+		"git.example.com":     true,
+		"github.com:8443":     false,
+		"unknown.example.com": false,
+	} {
+		_, ok := table.Lookup(host)
+		assert.Equal(t, want, ok, "host %q", host)
+	}
 }
 
 // TestLookupIsolatesScopes checks a caller cannot mutate the registry.

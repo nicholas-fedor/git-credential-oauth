@@ -254,16 +254,7 @@ func (s Service) ignoreUnscopedClient(
 		return overrides, nil
 	}
 
-	// The registry lists lowercase names with no port, and GitHub.com:443 is the
-	// same server as github.com.
-	host := strings.ToLower(namedHost(gitURL))
-
-	bare, _, _ := strings.Cut(host, ":")
-	if forge.SameHost(bare, host) {
-		host = bare
-	}
-
-	_, registered := s.Deps.Forges.Lookup(host)
+	_, registered := s.Deps.Forges.Lookup(namedHost(gitURL))
 	if registered {
 		return overrides, nil
 	}
