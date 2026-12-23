@@ -35,6 +35,17 @@ var errNilRegistry = errors.New("forge registry is nil")
 // errNilAcquirer is returned when Deps.Auth is nil.
 var errNilAcquirer = errors.New("oauth acquirer is nil")
 
+// errInsecureRemote is returned when Git asks for a credential for a remote
+// that is not https.
+//
+// Git sends the token over the connection the remote uses, so any other
+// protocol could send it in the open.
+var errInsecureRemote = errors.New("remote must use https")
+
+// errMalformedRemote is returned when the host Git asks about is not a host
+// name with an optional port.
+var errMalformedRemote = errors.New("remote host is malformed")
+
 // errInsecureEndpoint is returned when a configured OAuth endpoint is not
 // https.
 //

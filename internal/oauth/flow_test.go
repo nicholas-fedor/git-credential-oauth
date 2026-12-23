@@ -78,30 +78,46 @@ var (
 	errClose = errors.New("close failure")
 )
 
-// TestAuthCodeRequestURLAlwaysSendsS256 checks PKCE cannot be skipped.
-func TestAuthCodeRequestURLAlwaysSendsS256(t *testing.T) {
+// TestOpenCodeBrowserBuildsTheRequest checks the parameters the forge receives.
+//
+// The username can come from a submodule URL, so it must stay one value. An
+// option must not be able to weaken PKCE either.
+func TestOpenCodeBrowserBuildsTheRequest(t *testing.T) {
 	t.Parallel()
 
+	const (
+		username = "a+b@example.com&client_id=other&scope=delete_repo#x"
+		verifier = "verifier-1234567890-1234567890-1234567890"
+	)
+
+	browser := &stubBrowser{}
 	cfg := oauth2.Config{
-		ClientID:    "id",
-		Endpoint:    oauth2.Endpoint{AuthURL: "https://git.example.com/authorize"},
-		RedirectURL: "http://127.0.0.1:1",
-		Scopes:      []string{"a", "b"},
+		ClientID: "id",
+		Endpoint: oauth2.Endpoint{AuthURL: "https://git.example.com/authorize"},
+		Scopes:   []string{"a", "b"},
 	}
 
-	raw := AuthCodeRequestURL(cfg, "state-1", "verifier-1234567890-1234567890-1234567890", "&login=octocat")
-
-	parsed, err := url.Parse(raw)
+	_, err := openCodeBrowser(
+		t.Context(), browser, cfg, &stubCallback{redirect: "http://127.0.0.1:1"}, "state-1", verifier,
+		[]oauth2.AuthCodeOption{
+			oauth2.SetAuthURLParam("login", username),
+			oauth2.SetAuthURLParam("code_challenge_method", "plain"),
+		},
+	)
 	require.NoError(t, err)
 
-	query := parsed.Query()
-	assert.Equal(t, "S256", query.Get("code_challenge_method"))
-	assert.Equal(t, oauth2.S256ChallengeFromVerifier("verifier-1234567890-1234567890-1234567890"),
-		query.Get("code_challenge"))
-	assert.Equal(t, "state-1", query.Get("state"))
-	assert.Equal(t, "id", query.Get("client_id"))
-	assert.Equal(t, "a b", query.Get("scope"))
-	assert.Equal(t, "octocat", query.Get("login"), "the suffix is appended as query text")
+	parsed, err := url.Parse(browser.opened)
+	require.NoError(t, err)
+	assert.Equal(t, url.Values{
+		"client_id":             {"id"},
+		"code_challenge":        {oauth2.S256ChallengeFromVerifier(verifier)},
+		"code_challenge_method": {"S256"},
+		"login":                 {username},
+		"redirect_uri":          {"http://127.0.0.1:1"},
+		"response_type":         {"code"},
+		"scope":                 {"a b"},
+		"state":                 {"state-1"},
+	}, parsed.Query())
 }
 
 // TestWaitCodeQuery covers every way the redirect can be refused.
@@ -224,6 +240,18 @@ func TestWaitCodeQueryChecksStateBeforeTheError(t *testing.T) {
 	require.ErrorIs(t, err, ErrStateMismatch)
 }
 
+// TestWaitCodeQueryQuotesTheError checks a server cannot add lines to the
+// message.
+func TestWaitCodeQueryQuotesTheError(t *testing.T) {
+	t.Parallel()
+
+	callback := &stubCallback{query: url.Values{"state": {"s"}, "error": {"denied\nSign in again."}}}
+
+	_, err := waitCodeQuery(t.Context(), callback, "s", "https://git.example.com/authorize")
+	require.ErrorIs(t, err, errAuthorization)
+	assert.NotContains(t, err.Error(), "\n")
+}
+
 // TestStartCodeCallback covers the start failures.
 func TestStartCodeCallback(t *testing.T) {
 	t.Parallel()
@@ -255,7 +283,7 @@ func TestOpenCodeBrowserUsesTheListenerAddress(t *testing.T) {
 	}
 	callback := &stubCallback{redirect: "http://127.0.0.1:4242/cb"}
 
-	resolved, err := openCodeBrowser(t.Context(), browser, cfg, callback, "s", oauth2.GenerateVerifier(), "")
+	resolved, err := openCodeBrowser(t.Context(), browser, cfg, callback, "s", oauth2.GenerateVerifier(), nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, "http://127.0.0.1:4242/cb", resolved.RedirectURL)
@@ -265,7 +293,7 @@ func TestOpenCodeBrowserUsesTheListenerAddress(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "http://127.0.0.1:4242/cb", parsed.Query().Get("redirect_uri"))
 
-	_, err = openCodeBrowser(t.Context(), &stubBrowser{err: errStub}, cfg, callback, "s", "v", "")
+	_, err = openCodeBrowser(t.Context(), &stubBrowser{err: errStub}, cfg, callback, "s", "v", nil)
 	require.ErrorIs(t, err, errStub)
 }
 
@@ -358,4 +386,24 @@ func TestExchangeCodeReportsARejection(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "exchange code")
 	assert.Contains(t, err.Error(), "invalid_grant")
+}
+
+// TestExchangeCodeQuotesTheBody covers a response that is not an OAuth error.
+//
+// The body is printed as is, so a line break in it could pass for a line of
+// this program's own.
+func TestExchangeCodeQuotesTheBody(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("bad gateway\r\nSign in again."))
+	}))
+	t.Cleanup(server.Close)
+
+	cfg := oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: server.URL, AuthStyle: oauth2.AuthStyleInParams}}
+
+	_, err := exchangeCode(t.Context(), cfg, server.Client(), "code-1", "verifier-1")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"bad gateway\r\nSign in again."`)
 }

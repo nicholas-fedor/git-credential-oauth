@@ -56,6 +56,14 @@ git config --get-urlmatch credential.oauthClientId https://github.com
 
 No output means the key's URL does not match the remote. Keys are matched by scheme and host, and `https://gist.github.com` does not inherit from `https://github.com`.
 
+### `remote must use https`
+
+The remote uses a protocol such as `http`, which would send the token unencrypted. Change the remote to `https`:
+
+```bash
+git remote set-url origin https://forge.example.com/owner/repo.git
+```
+
 ### `browser command not found`
 
 The helper could not find `xdg-open` on Linux or `open` on macOS, so it cannot open the sign-in page. This is common over SSH and in containers. Install `xdg-utils`, or use the device grant on GitHub or GitLab:

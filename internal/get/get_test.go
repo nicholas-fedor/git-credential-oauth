@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/oauth"
 )
@@ -138,6 +139,19 @@ func TestReadKeyWithoutAConfigReader(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, found)
 	assert.Empty(t, value)
+}
+
+// TestGetRefusesARemoteThatIsNotHTTPS checks config is not read for a refused
+// remote.
+func TestGetRefusesARemoteThatIsNotHTTPS(t *testing.T) {
+	t.Parallel()
+
+	config := &fakeConfig{}
+	svc := Service{Deps: Deps{Config: config}}
+
+	_, err := svc.Get(t.Context(), credential.Request{Protocol: "http", Host: "github.com"}, Options{})
+	require.ErrorIs(t, err, errInsecureRemote)
+	assert.Empty(t, config.urls)
 }
 
 // TestAcquireWithoutAnAcquirer fails rather than panics.

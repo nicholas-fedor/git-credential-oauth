@@ -41,7 +41,7 @@ func (a *ConfigAcquirer) acquireDevice(
 
 	auth, err := cfg.DeviceAuth(ctx)
 	if err != nil {
-		return Token{}, fmt.Errorf("device auth: %w", err)
+		return Token{}, fmt.Errorf("device auth: %w", quoteBody(err))
 	}
 
 	err = a.Prompter.PromptDevice(
@@ -56,7 +56,7 @@ func (a *ConfigAcquirer) acquireDevice(
 
 	token, err := cfg.DeviceAccessToken(ctx, auth)
 	if err != nil {
-		return Token{}, fmt.Errorf("device access token: %w", err)
+		return Token{}, fmt.Errorf("device access token: %w", quoteBody(err))
 	}
 
 	return FromOAuth2(token), nil

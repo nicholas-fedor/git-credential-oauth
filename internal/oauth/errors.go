@@ -3,7 +3,12 @@
 
 package oauth
 
-import "errors"
+import (
+	"errors"
+	"strconv"
+
+	"golang.org/x/oauth2"
+)
 
 var (
 	// ErrStateMismatch is returned when the callback state does not match
@@ -40,3 +45,22 @@ var (
 	// errEmptyState is returned when a nonce produces an empty state.
 	errEmptyState = errors.New("generated state is empty")
 )
+
+// quoteBody quotes the response body that err prints, so a server cannot add
+// lines of its own to the message.
+//
+// Only a response without an OAuth error code prints its body.
+//
+// Parameters:
+//   - err: error from a token or device request. Its body is changed in place.
+//
+// Returns:
+//   - error: err.
+func quoteBody(err error) error {
+	failed, matched := errors.AsType[*oauth2.RetrieveError](err)
+	if matched {
+		failed.Body = strconv.AppendQuote(nil, string(failed.Body))
+	}
+
+	return err
+}

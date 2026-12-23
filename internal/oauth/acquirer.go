@@ -17,10 +17,10 @@ type Input struct {
 	// grant. Refresh failure is logged and does not fail the call by itself.
 	RefreshToken string
 
-	// AuthURLSuffix is appended verbatim to the authorization URL.
+	// AuthOptions adds parameters to the authorization URL.
 	//
-	// Include the leading ampersand. The device grant ignores it.
-	AuthURLSuffix string
+	// The device grant ignores them.
+	AuthOptions []oauth2.AuthCodeOption
 
 	// Device requests the device authorization grant.
 	Device bool

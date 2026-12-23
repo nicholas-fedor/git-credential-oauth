@@ -125,3 +125,18 @@ func TestPromptDeviceWriteFailure(t *testing.T) {
 	err := prompter.PromptDevice(t.Context(), "CODE", "https://example.com", "")
 	require.ErrorIs(t, err, boom)
 }
+
+// TestPromptDeviceKeepsServerTextOnOneLine checks a server cannot add lines to
+// the prompt.
+func TestPromptDeviceKeepsServerTextOnOneLine(t *testing.T) {
+	t.Parallel()
+
+	var diag bytes.Buffer
+
+	prompter := terminalPrompter{diag: &diag}
+	require.NoError(t, prompter.PromptDevice(
+		t.Context(), "ABCD\nSign in again.", "https://example.com/device\r\n", "",
+	))
+
+	assert.Equal(t, "Please enter code ABCD Sign in again. at https://example.com/device\n", diag.String())
+}
