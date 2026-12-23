@@ -112,6 +112,29 @@ The browser returned to the helper with a different sign-in than the one it star
 
 The sign-in was answered by a different server than the one the helper opened. The message names both. Do not retry until you know why the first server sent you to the second. If your forge does sign in through another host, set `oauthAuthURL` and `oauthTokenURL` to that host as [Configuration keys](/configuration/keys/) describes.
 
+### `oauth endpoint key has no host scope`
+
+The keys in the message name a server but apply to every remote. [Configuration keys](/configuration/keys/) explains the risk. For each key, list every place that sets it. Run this at the top of the repository, because its own config can set the key too. The first command is there because `git config` reads `GIT_CONFIG`, and this helper does not:
+
+```bash
+unset GIT_CONFIG
+git config --show-origin --get-all credential.oauthTokenURL
+```
+
+Remove the key from each of them:
+
+- **A `file:` entry** is a config file. Run `git config --file <path> --unset-all credential.oauthTokenURL`.
+- **A `command line:` entry** comes from environment variables, such as `GIT_CONFIG_COUNT`. Remove the key where they are set.
+- **No entry** means the key was passed to one command with `git -c`. Remove it from that command.
+
+Then set the key for the Git host that uses that server:
+
+```bash
+git config --global credential.https://git.example.com.oauthTokenURL https://sso.example.com/token
+```
+
+Use only a host that you trust with a token for that server.
+
 ### `redirect refused`
 
 An endpoint sent the helper to an `http` address or to another host, or redirected it too many times. The message gives the reason. If your forge moved its endpoints to another host, set the endpoint keys to that host as [Configuration keys](/configuration/keys/) describes.

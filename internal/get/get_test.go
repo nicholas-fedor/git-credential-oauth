@@ -21,9 +21,11 @@ import (
 
 // fakeConfig answers git config lookups from a map.
 type fakeConfig struct {
-	err    error
-	values map[string]string
-	urls   []string
+	err      error
+	scopeErr error
+	values   map[string]string
+	scoped   map[string]string
+	urls     []string
 }
 
 // Get returns the value stored for key and records the URL it was asked for.
@@ -37,6 +39,13 @@ func (c *fakeConfig) Get(_ context.Context, key, rawURL string) (string, bool, e
 	value, found := c.values[key]
 
 	return value, found, nil
+}
+
+// GetScoped returns the value stored for the scoped form of key.
+func (c *fakeConfig) GetScoped(_ context.Context, key, _ string) (string, bool, error) {
+	value, found := c.scoped[key]
+
+	return value, found, c.scopeErr
 }
 
 // recordingLogger keeps every warning it receives.
@@ -152,6 +161,109 @@ func TestGetRefusesARemoteThatIsNotHTTPS(t *testing.T) {
 	_, err := svc.Get(t.Context(), credential.Request{Protocol: "http", Host: "github.com"}, Options{})
 	require.ErrorIs(t, err, errInsecureRemote)
 	assert.Empty(t, config.urls)
+}
+
+// TestGetRefusesAnUnscopedEndpointKey checks which keys may send a sign-in to
+// another server.
+func TestGetRefusesAnUnscopedEndpointKey(t *testing.T) {
+	t.Parallel()
+
+	const (
+		authorize = "https://sso.example.com/authorize"
+		device    = "https://sso.example.com/device/code"
+		token     = "https://sso.example.com/token"
+	)
+
+	tests := map[string]struct {
+		values  map[string]string
+		scoped  map[string]string
+		refused string
+		refresh string
+		opts    Options
+	}{
+		"both browser endpoints": {
+			values:  map[string]string{keyAuthURL: authorize, keyTokenURL: token},
+			refused: "credential.oauthAuthURL and credential.oauthTokenURL",
+		},
+		"device endpoint": {
+			values:  map[string]string{keyDeviceAuthURL: device},
+			refused: "credential.oauthDeviceAuthURL",
+			opts:    Options{Device: true},
+		},
+		"authorization endpoint with a refresh token": {
+			values:  map[string]string{keyAuthURL: authorize},
+			refused: "credential.oauthAuthURL",
+			refresh: "refresh-token",
+		},
+		"only one key scoped": {
+			values:  map[string]string{keyAuthURL: authorize, keyTokenURL: token},
+			scoped:  map[string]string{keyAuthURL: authorize},
+			refused: "credential.oauthTokenURL",
+		},
+		"scoped key with another value": {
+			values:  map[string]string{keyTokenURL: token},
+			scoped:  map[string]string{keyTokenURL: "https://new.example.com/token"},
+			refused: "credential.oauthTokenURL",
+		},
+		"URL without a scheme": {
+			values:  map[string]string{keyTokenURL: "//sso.example.com/token"},
+			refused: "credential.oauthTokenURL",
+		},
+		"scoped keys": {
+			values: map[string]string{keyAuthURL: authorize, keyTokenURL: token},
+			scoped: map[string]string{keyAuthURL: authorize, keyTokenURL: token},
+		},
+		"server is the remote": {
+			values: map[string]string{keyTokenURL: "https://GIT.example.com:443/token"},
+		},
+		"path": {
+			values: map[string]string{keyTokenURL: "/token"},
+		},
+		"device endpoint in a browser sign-in": {
+			values: map[string]string{keyDeviceAuthURL: device},
+		},
+		"authorization endpoint in a device sign-in": {
+			values: map[string]string{keyAuthURL: authorize},
+			opts:   Options{Device: true},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			// With no registry, a request that passes the check stops before it
+			// contacts a server.
+			svc := Service{Deps: Deps{Config: &fakeConfig{values: tt.values, scoped: tt.scoped}}}
+
+			req := credential.Request{Host: "git.example.com", OAuthRefreshToken: tt.refresh}
+
+			_, err := svc.Get(t.Context(), req, tt.opts)
+			if tt.refused == "" {
+				require.ErrorIs(t, err, errNilRegistry)
+
+				return
+			}
+
+			require.ErrorIs(t, err, errUnscopedEndpoint)
+			assert.ErrorContains(t, err, `"git.example.com" cannot use the server it names: `+tt.refused+". ")
+		})
+	}
+}
+
+// TestGetStopsWhenTheScopeIsUnknown checks a failed lookup is not treated as a
+// scoped key.
+func TestGetStopsWhenTheScopeIsUnknown(t *testing.T) {
+	t.Parallel()
+
+	svc := Service{Deps: Deps{Config: &fakeConfig{
+		values:   map[string]string{keyTokenURL: "https://sso.example.com/token"},
+		scopeErr: errLookup,
+	}}}
+
+	_, err := svc.Get(t.Context(), credential.Request{Host: "git.example.com"}, Options{})
+	require.ErrorIs(t, err, errLookup)
+	assert.ErrorContains(t, err, keyTokenURL)
 }
 
 // TestAcquireWithoutAnAcquirer fails rather than panics.

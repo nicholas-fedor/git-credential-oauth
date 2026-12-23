@@ -60,6 +60,10 @@ var errInsecureEndpoint = errors.New("oauth endpoint must use https")
 // message, so it is refused where the operator's value is first read.
 var errMalformedEndpoint = errors.New("oauth endpoint is malformed")
 
+// errUnscopedEndpoint is returned when an endpoint key that applies to every
+// remote names a server other than the remote.
+var errUnscopedEndpoint = errors.New("oauth endpoint key has no host scope")
+
 // Error returns the missing-configuration guidance.
 //
 // Returns:

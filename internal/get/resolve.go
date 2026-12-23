@@ -652,25 +652,28 @@ func oauthInput(
 		AuthOptions:          loginHint(req.Username, detected.LoginHintParam()),
 		Device:               opts.Device,
 		DeviceFlow:           client.DeviceFlow,
-		DeviceHostConfigured: namesHost(overrides.DeviceAuthURL),
+		DeviceHostConfigured: namedHost(overrides.DeviceAuthURL) != "",
 		PKCE:                 client.PKCE,
 	}
 }
 
-// namesHost reports whether a configured endpoint names its server.
+// namedHost returns the server that a URL names.
 //
-// A path resolves against whichever remote Git asks about, so it does not show
-// that the user trusts that server.
+// A path names none, because it resolves against the remote.
 //
 // Parameters:
-//   - ref: configured URL. Empty names no server.
+//   - ref: absolute or relative URL.
 //
 // Returns:
-//   - bool: true when ref has a host.
-func namesHost(ref string) bool {
+//   - string: host, including a port when present. Empty when ref names none or
+//     cannot be parsed.
+func namedHost(ref string) string {
 	parsed, err := url.Parse(ref)
+	if err != nil {
+		return ""
+	}
 
-	return err == nil && parsed.Host != ""
+	return parsed.Host
 }
 
 // loginHint returns the option that preselects username on the sign-in page.

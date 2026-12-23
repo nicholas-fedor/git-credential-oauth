@@ -92,8 +92,8 @@ const (
 //
 // Returns:
 //   - credential.Response: ordered credential attributes.
-//   - error: a refused remote, missing configuration, config lookup failure,
-//     or token acquisition failure.
+//   - error: a refused remote, an endpoint key with no host scope, missing
+//     configuration, config lookup failure, or token acquisition failure.
 func (s Service) Get(
 	ctx context.Context,
 	req credential.Request,
@@ -105,6 +105,11 @@ func (s Service) Get(
 	}
 
 	overrides, err := s.readOverrides(ctx, gitURL)
+	if err != nil {
+		return credential.Response{}, err
+	}
+
+	err = s.checkEndpointScope(ctx, gitURL, overrides, opts)
 	if err != nil {
 		return credential.Response{}, err
 	}
@@ -147,6 +152,75 @@ func (s Service) acquire(
 	}
 
 	return token, nil
+}
+
+// checkEndpointScope refuses an unscoped endpoint key that names a server other
+// than the remote.
+//
+// Git sends the token to the remote. An unscoped key applies to every remote, so
+// a hostile one could receive a token that the user approved for the named
+// server.
+//
+// Only the keys the grant uses are checked. They are checked for a refresh too,
+// because a failed refresh starts the grant. A path names no server, so it is
+// always accepted.
+//
+// Parameters:
+//   - ctx: cancellation and request scope.
+//   - gitURL: Git remote URL matched by git config.
+//   - overrides: git config values already read for the URL.
+//   - opts: selects the authorization or the device endpoint.
+//
+// Returns:
+//   - error: errUnscopedEndpoint naming each refused key, or a config lookup
+//     failure.
+func (s Service) checkEndpointScope(
+	ctx context.Context,
+	gitURL string,
+	overrides configOverrides,
+	opts Options,
+) error {
+	grantKey, grantURL := keyAuthURL, overrides.AuthURL
+	if opts.Device {
+		grantKey, grantURL = keyDeviceAuthURL, overrides.DeviceAuthURL
+	}
+
+	endpoints := []struct{ key, ref string }{
+		{key: grantKey, ref: grantURL},
+		{key: keyTokenURL, ref: overrides.TokenURL},
+	}
+
+	remote := namedHost(gitURL)
+
+	var unscoped []string
+
+	for _, endpoint := range endpoints {
+		named := namedHost(endpoint.ref)
+		if named == "" || forge.SameHost(named, remote) {
+			continue
+		}
+
+		scoped, _, err := s.Deps.Config.GetScoped(ctx, endpoint.key, gitURL)
+		if err != nil {
+			return fmt.Errorf("read scope of %s: %w", endpoint.key, err)
+		}
+
+		// The config can change between the two lookups, so a scoped key counts
+		// only when it holds the value in use.
+		if scoped != endpoint.ref {
+			unscoped = append(unscoped, endpoint.key)
+		}
+	}
+
+	if len(unscoped) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf(
+		"%w, so %q cannot use the server it names: %s. Scope each key to the Git host "+
+			"that uses that server, as in credential.https://<git host>.oauthTokenURL",
+		errUnscopedEndpoint, remote, joinKeys(unscoped),
+	)
 }
 
 // noteWarnings logs non-fatal resolve findings.

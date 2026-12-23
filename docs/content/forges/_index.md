@@ -47,7 +47,7 @@ git config --global credential.https://github.com.oauthClientId <client id>
 git config --global credential.https://github.com.oauthClientSecret <client secret>
 ```
 
-GitHub requires the secret when the browser grant exchanges its code for a token. The device grant sends only the client ID, so on a machine that always uses `--device` you can leave the secret unset.
+GitHub requires the secret when the browser grant exchanges its code for a token. The device grant does not need it, so on a machine that always uses `--device` you can leave the secret unset.
 
 **Gists are a separate host.** Git matches these keys by hostname, so `gist.github.com` does not inherit what you set for `github.com`. The same application works for both. Repeat the two commands with `https://gist.github.com`:
 
