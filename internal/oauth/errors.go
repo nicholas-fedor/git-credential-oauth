@@ -10,6 +10,12 @@ var (
 	// the state sent to the authorization server.
 	ErrStateMismatch = errors.New("state mismatch")
 
+	// ErrIssuerMismatch is returned when the callback names an authorization
+	// server other than the one the user was sent to.
+	//
+	// See https://datatracker.ietf.org/doc/html/rfc9207.
+	ErrIssuerMismatch = errors.New("issuer mismatch")
+
 	// ErrDeviceUnsupported is returned when device authorization was
 	// requested for a provider that does not support it.
 	//

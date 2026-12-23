@@ -466,7 +466,7 @@ func TestApplyEndpointOverrides(t *testing.T) {
 		TokenURL:      "https://git.example.com/t",
 		DeviceAuthURL: "https://git.example.com/d",
 		AuthStyle:     oauth2.AuthStyleInParams,
-	}}
+	}, DeviceFlow: true}
 
 	got, err := applyEndpointOverrides(base, gitURL, configOverrides{
 		AuthURL:            "/oauth/authorize",
@@ -481,7 +481,16 @@ func TestApplyEndpointOverrides(t *testing.T) {
 	assert.Equal(t, "https://git.example.com/oauth/authorize", got.Endpoint.AuthURL, "relative to the remote")
 	assert.Equal(t, "https://sso.example.com/token", got.Endpoint.TokenURL, "absolute is kept")
 	assert.Empty(t, got.Endpoint.DeviceAuthURL, "an empty value clears the device endpoint")
+	assert.False(t, got.DeviceFlow, "no device endpoint means no device grant")
 	assert.Equal(t, oauth2.AuthStyleInParams, got.Endpoint.AuthStyle)
+
+	device, err := applyEndpointOverrides(forge.Client{}, gitURL, configOverrides{
+		DeviceAuthURL:      "https://sso.example.com/device",
+		DeviceAuthURLFound: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "https://sso.example.com/device", device.Endpoint.DeviceAuthURL)
+	assert.True(t, device.DeviceFlow, "a configured device endpoint enables the grant")
 
 	for name, overrides := range map[string]configOverrides{
 		"auth":   {AuthURL: "http://evil.example.com/a", AuthURLFound: true},

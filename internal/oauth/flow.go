@@ -7,8 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 
 	"golang.org/x/oauth2"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
 )
 
 // AuthCodeRequestURL builds an authorization-code URL with PKCE S256.
@@ -116,7 +119,8 @@ func (a *ConfigAcquirer) refresh(
 //
 // Returns:
 //   - Token: access token from the code exchange.
-//   - error: missing browser or callback, state mismatch, or exchange failure.
+//   - error: missing browser or callback, state or issuer mismatch, or exchange
+//     failure.
 func (a *ConfigAcquirer) acquireCode(
 	ctx context.Context,
 	cfg oauth2.Config,
@@ -155,7 +159,7 @@ func (a *ConfigAcquirer) acquireCode(
 		return Token{}, errors.Join(err, closeCallback(callback))
 	}
 
-	code, err := waitCodeQuery(ctx, callback, state)
+	code, err := waitCodeQuery(ctx, callback, state, resolved.Endpoint.AuthURL)
 	if err != nil {
 		return Token{}, errors.Join(err, closeCallback(callback))
 	}
@@ -236,20 +240,24 @@ func openCodeBrowser(
 	return resolved, nil
 }
 
-// waitCodeQuery waits for the redirect and checks state, error, and code.
+// waitCodeQuery waits for the redirect and checks state, issuer, error, and
+// code.
 //
 // Parameters:
 //   - ctx: cancellation and deadline.
 //   - callback: listener waiting for the redirect.
 //   - state: expected CSRF state.
+//   - authURL: authorization endpoint the user was sent to.
 //
 // Returns:
 //   - string: authorization code.
-//   - error: wait failure, state mismatch, provider error, or a missing code.
+//   - error: wait failure, state mismatch, issuer mismatch, provider error, or a
+//     missing code.
 func waitCodeQuery(
 	ctx context.Context,
 	callback Callback,
 	state string,
+	authURL string,
 ) (string, error) {
 	query, err := callback.Wait(ctx)
 	if err != nil {
@@ -258,6 +266,11 @@ func waitCodeQuery(
 
 	if query.Get("state") != state {
 		return "", ErrStateMismatch
+	}
+
+	err = checkIssuer(query["iss"], authURL)
+	if err != nil {
+		return "", err
 	}
 
 	authErr := query.Get("error")
@@ -271,6 +284,43 @@ func waitCodeQuery(
 	}
 
 	return code, nil
+}
+
+// checkIssuer rejects a redirect that came from another authorization server.
+//
+// RFC 9207 has a server name itself in the iss parameter, so a client sent on
+// to a second server can tell that the code is not from the first. Hosts are
+// compared rather than whole issuers, because the issuer path is known only for
+// a server that publishes metadata. A redirect without iss is accepted, because
+// not every forge sends it.
+//
+// Parameters:
+//   - issuers: every iss value on the redirect.
+//   - authURL: authorization endpoint the user was sent to.
+//
+// Returns:
+//   - error: ErrIssuerMismatch when an issuer is on another host.
+func checkIssuer(issuers []string, authURL string) error {
+	if len(issuers) == 0 {
+		return nil
+	}
+
+	expected, err := url.Parse(authURL)
+	if err != nil {
+		return fmt.Errorf("parse authorization URL: %w", err)
+	}
+
+	for _, issuer := range issuers {
+		parsed, err := url.Parse(issuer)
+		if err != nil || !forge.SameHost(parsed.Host, expected.Host) {
+			return fmt.Errorf(
+				"%w: signed in at %q, answered by %q",
+				ErrIssuerMismatch, expected.Host, issuer,
+			)
+		}
+	}
+
+	return nil
 }
 
 // exchangeCode trades the authorization code for a token.

@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	json "encoding/json/v2"
@@ -57,6 +56,9 @@ const (
 	// Without it a host that accepts a connection and never answers would hang a
 	// credential request.
 	metadataTimeout = 10 * time.Second
+
+	// maxRedirects is the most redirects one request follows.
+	maxRedirects = 10
 )
 
 var (
@@ -71,6 +73,10 @@ var (
 
 	// errMetadataIssuer means the document named a different host.
 	errMetadataIssuer = errors.New("authorization server metadata issuer")
+
+	// errRedirect means a request was redirected to a URL that is not https, or
+	// was redirected too many times.
+	errRedirect = errors.New("redirect refused")
 )
 
 // Discover reads authorization server metadata for host.
@@ -84,13 +90,14 @@ var (
 // A missing document is not a failure. Most forges do not publish one, so the
 // caller falls back to the built-in or derived client.
 //
-// Only https issuers are fetched. A metadata document can redirect an
-// authorization flow anywhere, so a cleartext fetch would be a downgrade.
+// The document is only ever read over https. It decides where the user signs
+// in, so a redirect to a cleartext URL is an error.
 //
 // Parameters:
 //   - ctx: cancellation and deadline for the fetch.
 //   - host: Git hostname, including a port when present.
-//   - client: HTTP client. Nil uses a client with a bounded timeout.
+//   - client: HTTP client. Nil uses a client with a 10-second timeout. Its
+//     redirect policy is not used.
 //
 // Returns:
 //   - metadata: published endpoints and capabilities.
@@ -106,6 +113,11 @@ func Discover(
 		client = &http.Client{Timeout: metadataTimeout}
 	}
 
+	// The copy keeps the redirect policy off a client the caller may share.
+	fetcher := *client
+
+	fetcher.CheckRedirect = CheckRedirect
+
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
@@ -116,7 +128,7 @@ func Discover(
 		return Metadata{}, false, fmt.Errorf("build metadata request: %w", err)
 	}
 
-	resp, err := client.Do(req)
+	resp, err := fetcher.Do(req)
 	if err != nil {
 		return Metadata{}, false, fmt.Errorf("fetch metadata: %w", err)
 	}
@@ -173,6 +185,29 @@ func (m Metadata) SupportsPKCES256() bool {
 //   - string: absolute metadata URL.
 func issuerHostPath(host string) string {
 	return schemeHTTPS + "://" + host + metadataPath
+}
+
+// CheckRedirect allows up to 10 redirects, each to an https URL.
+//
+// It is the redirect policy for every request to a forge. Assign it to
+// [http.Client.CheckRedirect].
+//
+// Parameters:
+//   - req: request the redirect would send.
+//   - via: requests already sent, oldest first.
+//
+// Returns:
+//   - error: non-nil when the redirect must not be followed.
+func CheckRedirect(req *http.Request, via []*http.Request) error {
+	if req.URL.Scheme != schemeHTTPS {
+		return fmt.Errorf("%w: %q is not https", errRedirect, req.URL)
+	}
+
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("%w: stopped after %d", errRedirect, len(via))
+	}
+
+	return nil
 }
 
 // acceptMetadata maps a metadata response status to success or absence.
@@ -260,7 +295,7 @@ func validateIssuer(issuer, host string) error {
 		return fmt.Errorf("%w: %w", errMetadataIssuer, err)
 	}
 
-	if !strings.EqualFold(parsed.Host, host) {
+	if !SameHost(parsed.Host, host) {
 		return fmt.Errorf(
 			"%w: %q does not match host %q",
 			errMetadataIssuer, issuer, host,

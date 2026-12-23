@@ -6,6 +6,8 @@ package oauth
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -67,6 +69,32 @@ func TestWithDoerDoesNotMutateTheCallerClient(t *testing.T) {
 	withDoer(t.Context(), caller)
 
 	assert.Equal(t, time.Duration(0), caller.Timeout, "caller client was mutated")
+}
+
+// TestExchangeCodeRefusesACleartextRedirect keeps the code off plain http.
+func TestExchangeCodeRefusesACleartextRedirect(t *testing.T) {
+	t.Parallel()
+
+	var reached atomic.Bool
+
+	plain := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		reached.Store(true)
+	}))
+	t.Cleanup(plain.Close)
+
+	server := httptest.NewTLSServer(http.RedirectHandler(plain.URL, http.StatusTemporaryRedirect))
+	t.Cleanup(server.Close)
+
+	client := server.Client()
+
+	_, err := exchangeCode(t.Context(), oauth2.Config{
+		ClientID: "id",
+		Endpoint: oauth2.Endpoint{TokenURL: server.URL, AuthStyle: oauth2.AuthStyleInParams},
+	}, client, "code", "verifier")
+
+	require.ErrorContains(t, err, "redirect refused")
+	assert.False(t, reached.Load(), "the code was sent in cleartext")
+	assert.Nil(t, client.CheckRedirect, "caller client was mutated")
 }
 
 // TestWithDoerBoundsAWrappedTransport covers the non-client Doer path.

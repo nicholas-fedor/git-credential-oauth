@@ -20,7 +20,7 @@ Git sends at least `protocol` and `host`, and may add `username`, `path`, `wwwau
 
 1. **Read the configuration.** Every `credential.*oauth*` key is read with `git config --get-urlmatch` against `<protocol>://<host>`. See [Configuration keys](/configuration/keys/).
 2. **Classify the host.** A known hostname, a `gitlab.`, `gitea.`, `forgejo.`, or `github.` prefix, the `WWW-Authenticate` realm, or a `.googlesource.com` suffix decides the forge family, and with it the endpoints and scopes. See [How a host is classified](/forges/#how-a-host-is-classified).
-3. **Refine the endpoints.** For a host that is not in the built-in list, the helper fetches `https://<host>/.well-known/oauth-authorization-server`. If the document names this host as its issuer, its endpoints replace the derived ones.
+3. **Refine the endpoints.** For a host that is not in the built-in list, the helper fetches `https://<host>/.well-known/oauth-authorization-server`. If the document names this host as its issuer and every endpoint in it is on this host, its endpoints replace the derived ones.
 4. **Check the client.** With no client ID, or no authorization or token endpoint, the helper stops with exit status 2 and a message saying where to register an application and which keys to set. Nothing is sent to the forge.
 5. **Refresh, if possible.** Given a refresh token, the helper exchanges it for a new access token. No browser opens. If the exchange fails, it falls through to a new sign-in.
 6. **Sign in.** Without `--device`, the browser grant runs. With it, the device grant runs, or the request fails at once if the forge has no device grant.
@@ -33,7 +33,7 @@ This is the OAuth authorization code grant with PKCE, as [RFC 8252](https://www.
 1. The helper starts a web server on `127.0.0.1`, on a free port the system picks.
 2. It opens the forge's authorization page in your browser with `xdg-open` on Linux, `open` on macOS, or `start` on Windows. The request carries the client ID, the scopes, a random `state`, an S256 PKCE challenge, and `http://127.0.0.1:<port>` as the redirect.
 3. You approve. The forge redirects your browser to the local server with an authorization code, and the page tells you to return to Git.
-4. The helper checks `state`, then exchanges the code and the PKCE verifier, and the client secret when you configured one, for a token.
+4. The helper checks `state`, and `iss` when the forge sends it. It then exchanges the code and the PKCE verifier, and the client secret when you configured one, for a token.
 
 The helper waits as long as it takes you to approve. Press Ctrl-C in the terminal to give up.
 

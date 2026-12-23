@@ -175,6 +175,57 @@ func TestDiscoverSurfacesAServerFailure(t *testing.T) {
 	require.ErrorIs(t, err, errMetadataStatus)
 }
 
+// TestDiscoverRefusesACleartextRedirect keeps the document off plain http.
+func TestDiscoverRefusesACleartextRedirect(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewTLSServer(http.RedirectHandler("http://127.0.0.1/", http.StatusFound))
+	t.Cleanup(server.Close)
+
+	_, found, err := Discover(t.Context(), hostOf(server), server.Client())
+
+	require.ErrorIs(t, err, errRedirect)
+	assert.False(t, found)
+}
+
+// TestDiscoverFollowsAnEncryptedRedirect covers a server that moved its
+// document, and checks the caller's client keeps its own redirect policy.
+func TestDiscoverFollowsAnEncryptedRedirect(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == metadataPath {
+			http.Redirect(w, r, "/moved", http.StatusFound)
+
+			return
+		}
+
+		fmt.Fprintf(w, `{"issuer": "https://%s"}`, r.Host)
+	}))
+	t.Cleanup(server.Close)
+
+	client := server.Client()
+
+	_, found, err := Discover(t.Context(), hostOf(server), client)
+
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.Nil(t, client.CheckRedirect)
+}
+
+// TestDiscoverStopsARedirectLoop checks the redirect limit.
+func TestDiscoverStopsARedirectLoop(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewTLSServer(http.RedirectHandler(metadataPath, http.StatusFound))
+	t.Cleanup(server.Close)
+
+	_, found, err := Discover(t.Context(), hostOf(server), server.Client())
+
+	require.ErrorIs(t, err, errRedirect)
+	assert.False(t, found)
+}
+
 // TestDiscoverHonorsCancellation checks a canceled context stops the fetch.
 func TestDiscoverHonorsCancellation(t *testing.T) {
 	t.Parallel()
@@ -230,9 +281,9 @@ func TestFromMetadataUsesPublishedEndpoints(t *testing.T) {
 
 	meta := Metadata{
 		Issuer:                        "https://git.example.com",
-		AuthorizationEndpoint:         "https://sso.example.com/authorize",
-		TokenEndpoint:                 "https://sso.example.com/token",
-		DeviceAuthorizationEndpoint:   "https://sso.example.com/device",
+		AuthorizationEndpoint:         "https://git.example.com/custom/authorize",
+		TokenEndpoint:                 "https://git.example.com/custom/token",
+		DeviceAuthorizationEndpoint:   "https://git.example.com/custom/device",
 		CodeChallengeMethodsSupported: []string{"S256"},
 	}
 
@@ -240,11 +291,99 @@ func TestFromMetadataUsesPublishedEndpoints(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 
-	assert.Equal(t, "https://sso.example.com/authorize", client.Endpoint.AuthURL)
-	assert.Equal(t, "https://sso.example.com/token", client.Endpoint.TokenURL)
-	assert.Equal(t, "https://sso.example.com/device", client.Endpoint.DeviceAuthURL)
+	assert.Equal(t, "https://git.example.com/custom/authorize", client.Endpoint.AuthURL)
+	assert.Equal(t, "https://git.example.com/custom/token", client.Endpoint.TokenURL)
+	assert.Equal(t, "https://git.example.com/custom/device", client.Endpoint.DeviceAuthURL)
 	assert.True(t, client.PKCE)
 	assert.Equal(t, oauth2.AuthStyleAutoDetect, client.Endpoint.AuthStyle)
+}
+
+// TestFromMetadataRejectsEndpointsOnAnotherHost covers the mix-up attack, for
+// each endpoint and for hosts that only look like the Git host.
+func TestFromMetadataRejectsEndpointsOnAnotherHost(t *testing.T) {
+	t.Parallel()
+
+	const (
+		own     = "https://git.example.com:8443/oauth"
+		foreign = "https://codeberg.org/login/oauth"
+	)
+
+	tests := []struct {
+		name string
+		meta Metadata
+	}{
+		{
+			name: "authorization endpoint",
+			meta: Metadata{AuthorizationEndpoint: foreign, TokenEndpoint: own},
+		},
+		{
+			name: "token endpoint",
+			meta: Metadata{AuthorizationEndpoint: own, TokenEndpoint: foreign},
+		},
+		{
+			name: "device endpoint",
+			meta: Metadata{
+				AuthorizationEndpoint:       own,
+				TokenEndpoint:               own,
+				DeviceAuthorizationEndpoint: foreign,
+			},
+		},
+		{
+			name: "same hostname on another port",
+			meta: Metadata{
+				AuthorizationEndpoint: own,
+				TokenEndpoint:         "https://git.example.com:9443/oauth",
+			},
+		},
+		{
+			name: "own host as the user name",
+			meta: Metadata{
+				AuthorizationEndpoint: "https://git.example.com:8443@codeberg.org/login/oauth",
+				TokenEndpoint:         own,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, found, err := FromMetadata(KindGitea, "git.example.com:8443", tt.meta)
+
+			require.ErrorIs(t, err, errForeignEndpoint)
+			assert.False(t, found)
+		})
+	}
+}
+
+// TestFromMetadataIgnoresHostCase accepts a host that differs only in case.
+func TestFromMetadataIgnoresHostCase(t *testing.T) {
+	t.Parallel()
+
+	_, found, err := FromMetadata(KindGitea, "Git.Example.com", Metadata{
+		AuthorizationEndpoint: "https://git.example.com/authorize",
+		TokenEndpoint:         "https://GIT.example.com/token",
+	})
+	require.NoError(t, err)
+	assert.True(t, found)
+}
+
+// TestFromMetadataIgnoresTheDefaultPort accepts endpoints that spell out port
+// 443 when the Git host does not, and the reverse.
+func TestFromMetadataIgnoresTheDefaultPort(t *testing.T) {
+	t.Parallel()
+
+	for _, host := range []string{"git.example.com", "git.example.com:443"} {
+		require.NoError(t, validateIssuer("https://git.example.com", host))
+		require.NoError(t, validateIssuer("https://git.example.com:443", host))
+
+		_, found, err := FromMetadata(KindGitea, host, Metadata{
+			AuthorizationEndpoint: "https://git.example.com/authorize",
+			TokenEndpoint:         "https://git.example.com:443/token",
+		})
+		require.NoError(t, err)
+		assert.True(t, found)
+	}
 }
 
 // TestFromMetadataDisablesPKCEWhenUnsupported covers the capability check.

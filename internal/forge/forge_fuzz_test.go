@@ -94,7 +94,7 @@ func FuzzParseMetadata(f *testing.F) {
 		}
 
 		issuer, parseErr := url.Parse(meta.Issuer)
-		if parseErr != nil || !strings.EqualFold(issuer.Host, host) {
+		if parseErr != nil || !SameHost(issuer.Host, host) {
 			t.Fatalf("accepted issuer %q for host %q", meta.Issuer, host)
 		}
 
@@ -114,8 +114,9 @@ func FuzzParseMetadata(f *testing.F) {
 				}
 
 				parsed, endpointErr := url.Parse(endpoint)
-				if endpointErr != nil || parsed.Scheme != schemeHTTPS {
-					t.Fatalf("kind %s accepted endpoint %q", kind, endpoint)
+				if endpointErr != nil || parsed.Scheme != schemeHTTPS ||
+					!SameHost(parsed.Host, host) {
+					t.Fatalf("kind %s accepted endpoint %q for host %q", kind, endpoint, host)
 				}
 			}
 

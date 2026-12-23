@@ -100,6 +100,10 @@ git-credential-oauth configure --storage cache
 
 The browser returned to the helper with a different sign-in than the one it started, usually from an old tab. Close the tab and run the command again.
 
+### `issuer mismatch`
+
+The sign-in was answered by a different server than the one the helper opened. The message names both. Do not retry until you know why the first server sent you to the second. If your forge does sign in through another host, set `oauthAuthURL` and `oauthTokenURL` to that host as [Configuration keys](/configuration/keys/) describes.
+
 ### The forge shows an error instead of a consent page
 
 - **The redirect URI is wrong or not registered.** Register exactly `http://127.0.0.1`, with no port or path. Forges accept any port on a loopback address.

@@ -55,6 +55,9 @@ const (
 	// schemeHTTPS is the only transport a remote may use. A cleartext scheme
 	// would carry the token in the open, which RFC 9700 section 2.6 forbids.
 	schemeHTTPS = "https"
+
+	// defaultPortSuffix ends a host that spells out the default https port.
+	defaultPortSuffix = ":443"
 )
 
 var (
@@ -70,6 +73,9 @@ var (
 	errHostEmpty = errors.New("host is empty")
 	// errInsecureGitURL is returned when a remote is not https.
 	errInsecureGitURL = errors.New("git URL must use https")
+	// errForeignEndpoint is returned when a published endpoint is on a host
+	// other than the Git host.
+	errForeignEndpoint = errors.New("published endpoint is on another host")
 )
 
 // Derive builds an OAuth client for a self-hosted forge rooted at gitURL.
@@ -115,6 +121,9 @@ func Derive(kind Kind, gitURL string) (Client, error) {
 // for the wrong host belongs to somebody else. Taking the endpoints from the
 // provider removes that class of mistake.
 //
+// Every published endpoint must be on host. A provider whose endpoints are
+// elsewhere needs the operator to name them in Git config.
+//
 // A document that names no authorization or token endpoint is not usable, so
 // the caller keeps whatever it derived instead.
 //
@@ -126,13 +135,14 @@ func Derive(kind Kind, gitURL string) (Client, error) {
 // Returns:
 //   - client: client using the published endpoints.
 //   - found: false when the document was not usable.
-//   - error: non-nil when a published endpoint is not https.
+//   - error: non-nil when a published endpoint is not https or is on another
+//     host.
 func FromMetadata(kind Kind, host string, meta Metadata) (Client, bool, error) {
 	if meta.AuthorizationEndpoint == "" || meta.TokenEndpoint == "" {
 		return Client{}, false, nil
 	}
 
-	endpoint, err := httpsEndpoint(kind, meta)
+	endpoint, err := publishedEndpoint(kind, host, meta)
 	if err != nil {
 		return Client{}, false, err
 	}
@@ -151,21 +161,46 @@ func FromMetadata(kind Kind, host string, meta Metadata) (Client, bool, error) {
 	return client, true, nil
 }
 
-// httpsEndpoint converts a metadata document into an endpoint.
+// SameHost reports whether two hosts name the same https server.
+//
+// Case is ignored, and a host with no port matches the same host on port 443.
+//
+// Parameters:
+//   - first: hostname, including a port when present.
+//   - second: hostname, including a port when present.
+//
+// Returns:
+//   - bool: true when both name one server.
+func SameHost(first, second string) bool {
+	return strings.EqualFold(
+		strings.TrimSuffix(first, defaultPortSuffix),
+		strings.TrimSuffix(second, defaultPortSuffix),
+	)
+}
+
+// publishedEndpoint converts a metadata document into an endpoint.
 //
 // Only https endpoints are accepted. The authorization response carries the
 // token, so a cleartext endpoint would send it in the open, which RFC 9700
 // section 2.6 forbids.
 //
+// Only endpoints on host are accepted. Every Gitea and Forgejo server knows
+// this helper by the same client ID, so a hostile server could publish another
+// server's consent page beside its own token endpoint, and receive a code that
+// the other server honors. This is the mix-up attack in RFC 9700 section 4.4.
+//
 // Parameters:
 //   - kind: forge family, which decides the client authentication style.
+//   - host: Git hostname, including a port when present.
 //   - meta: published metadata.
 //
 // Returns:
 //   - oauth2.Endpoint: validated endpoint.
-//   - error: non-nil when a published endpoint is not https.
-func httpsEndpoint(
+//   - error: non-nil when a published endpoint is not https or is on another
+//     host.
+func publishedEndpoint(
 	kind Kind,
+	host string,
 	meta Metadata,
 ) (oauth2.Endpoint, error) {
 	for _, endpoint := range []string{
@@ -177,17 +212,17 @@ func httpsEndpoint(
 			continue
 		}
 
-		parsed, err := url.Parse(endpoint)
+		endpointHost, err := hostFromGitURL(endpoint)
 		if err != nil {
-			return oauth2.Endpoint{}, fmt.Errorf("%w: %w", errInsecureGitURL, err)
+			return oauth2.Endpoint{}, err
 		}
 
-		if parsed.Scheme != schemeHTTPS {
+		if !SameHost(endpointHost, host) {
 			return oauth2.Endpoint{}, fmt.Errorf(
-				"%w: %q uses %q",
-				errInsecureGitURL,
+				"%w: %q is not on %q",
+				errForeignEndpoint,
 				endpoint,
-				parsed.Scheme,
+				host,
 			)
 		}
 	}

@@ -167,7 +167,7 @@ A host that matches none of these is unrecognized, and is configured as describe
 
 Being known means this helper knows the host's family and endpoints. It does not mean an application ships for it.
 
-For a self-hosted GitLab, Gitea, Forgejo, or GitHub Enterprise Server instance, the endpoints are derived from the remote's root. For any host outside the known list, endpoints the server publishes as OAuth authorization server metadata are used instead, which can spare an unrecognized host the two endpoint keys.
+For a self-hosted GitLab, Gitea, Forgejo, or GitHub Enterprise Server instance, the endpoints are derived from the remote's root. For any host outside the known list, endpoints the server publishes as OAuth authorization server metadata are used instead, which can spare an unrecognized host the two endpoint keys. Published endpoints on a different host than the remote are ignored, so set the endpoint keys for a server that signs in somewhere else.
 
 ## Device grant
 
