@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Open the sign-in page without cmd on Windows by @nicholas-fedor in [#111](https://github.com/nicholas-fedor/git-credential-oauth/pull/111)
 - Keep sign-ins on the requested host and https by @nicholas-fedor in [#106](https://github.com/nicholas-fedor/git-credential-oauth/pull/106)
 - Fix golangci-lint configuration check by @nicholas-fedor in [#108](https://github.com/nicholas-fedor/git-credential-oauth/pull/108)
 
