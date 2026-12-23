@@ -115,6 +115,34 @@ func TestAcquireDeviceRefusesAnUntrustedResponse(t *testing.T) {
 	assert.Zero(t, prompter.calls)
 }
 
+// TestAcquireDeviceRefusesARedirectToAnotherHost checks that trust in a
+// configured server does not pass to a server it redirects to.
+func TestAcquireDeviceRefusesARedirectToAnotherHost(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host == "sso.example.com" {
+			http.Redirect(w, r, "https://other.example.com/device/code", http.StatusTemporaryRedirect)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"device_code":"d","user_code":"U",` +
+			`"verification_uri":"https://github.com/login/device","expires_in":900,"interval":1}`))
+	}))
+
+	prompter := &countingPrompter{err: errStub}
+	acq := &ConfigAcquirer{Prompter: prompter, Doer: server.Client()}
+	cfg := oauth2.Config{ClientID: "id", Endpoint: oauth2.Endpoint{
+		DeviceAuthURL: "https://sso.example.com/device/code",
+	}}
+
+	_, err := acq.acquireDevice(t.Context(), cfg, Input{DeviceFlow: true, DeviceHostConfigured: true})
+	require.ErrorContains(t, err, `redirect refused: "other.example.com" is not "sso.example.com"`)
+	assert.Zero(t, prompter.calls)
+}
+
 // TestCheckDeviceAuth covers each response that is refused.
 func TestCheckDeviceAuth(t *testing.T) {
 	t.Parallel()

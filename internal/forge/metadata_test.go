@@ -179,7 +179,9 @@ func TestDiscoverSurfacesAServerFailure(t *testing.T) {
 func TestDiscoverRefusesACleartextRedirect(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewTLSServer(http.RedirectHandler("http://127.0.0.1/", http.StatusFound))
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://"+r.Host+"/", http.StatusFound)
+	}))
 	t.Cleanup(server.Close)
 
 	_, found, err := Discover(t.Context(), hostOf(server), server.Client())
@@ -188,8 +190,22 @@ func TestDiscoverRefusesACleartextRedirect(t *testing.T) {
 	assert.False(t, found)
 }
 
+// TestDiscoverRefusesARedirectToAnotherHost checks only the Git host supplies
+// the document.
+func TestDiscoverRefusesARedirectToAnotherHost(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewTestServer(t, http.RedirectHandler("https://other.example.com/", http.StatusFound))
+
+	_, found, err := Discover(t.Context(), "git.example.com", server.Client())
+
+	require.ErrorIs(t, err, errRedirect)
+	require.ErrorContains(t, err, `"other.example.com" is not "git.example.com"`)
+	assert.False(t, found)
+}
+
 // TestDiscoverFollowsAnEncryptedRedirect covers a server that moved its
-// document, and checks the caller's client keeps its own redirect policy.
+// document on the same host, and checks the caller's client keeps its own redirect policy.
 func TestDiscoverFollowsAnEncryptedRedirect(t *testing.T) {
 	t.Parallel()
 

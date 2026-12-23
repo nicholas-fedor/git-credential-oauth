@@ -112,6 +112,10 @@ The browser returned to the helper with a different sign-in than the one it star
 
 The sign-in was answered by a different server than the one the helper opened. The message names both. Do not retry until you know why the first server sent you to the second. If your forge does sign in through another host, set `oauthAuthURL` and `oauthTokenURL` to that host as [Configuration keys](/configuration/keys/) describes.
 
+### `redirect refused`
+
+An endpoint sent the helper to an `http` address or to another host, or redirected it too many times. The message gives the reason. If your forge moved its endpoints to another host, set the endpoint keys to that host as [Configuration keys](/configuration/keys/) describes.
+
 ### `untrusted device sign-in`
 
 The server's answer to `--device` could send you to a different server, so the helper stopped before it showed a code. The message gives the reason:

@@ -75,7 +75,8 @@ type ConfigAcquirer struct {
 	// Doer is the HTTP client for token requests.
 	//
 	// Nil uses the default client. An [http.Client] is copied, and the copy
-	// follows only https redirects, whatever the client's own redirect policy.
+	// follows only https redirects on the same host, whatever the client's own
+	// redirect policy.
 	Doer Doer
 
 	// Log receives diagnostic events. Nil is a no-op.
