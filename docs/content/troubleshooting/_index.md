@@ -58,7 +58,7 @@ No output means the key's URL does not match the remote. Keys are matched by sch
 
 ### `browser command not found`
 
-The helper could not find `xdg-open` on Linux, `open` on macOS, or `cmd` on Windows, so it cannot open the sign-in page. This is common over SSH and in containers. Install `xdg-utils`, or use the device grant on GitHub or GitLab:
+The helper could not find `xdg-open` on Linux or `open` on macOS, so it cannot open the sign-in page. This is common over SSH and in containers. Install `xdg-utils`, or use the device grant on GitHub or GitLab:
 
 ```bash
 git-credential-oauth --device configure

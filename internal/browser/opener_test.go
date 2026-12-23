@@ -5,157 +5,141 @@ package browser
 
 import (
 	"context"
-	"errors"
-	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// errLookPath is returned by a stubbed resolver.
-var errLookPath = errors.New("not on PATH")
+// recordingOpener returns an opener that records URLs instead of opening them.
+//
+// Returns:
+//   - *Opener: opener with a stubbed launcher.
+//   - *[]string: every URL the launcher received, in order.
+func recordingOpener() (*Opener, *[]string) {
+	launched := &[]string{}
 
-// errRun is returned by a stubbed starter.
-var errRun = errors.New("run failed")
-
-// TestOpenUsesConfiguredPlatform checks GOOS selects the command.
-func TestOpenUsesConfiguredPlatform(t *testing.T) {
-	t.Parallel()
-
-	var gotName string
-
-	var gotArgs []string
-
-	opener := &Opener{
-		LookPath: func(name string) (string, error) {
-			gotName = name
-			return "/usr/bin/" + name, nil
-		},
-		Run: func(_ context.Context, name string, args ...string) error {
-			gotArgs = args
+	return &Opener{
+		launch: func(_ context.Context, targetURL string) error {
+			*launched = append(*launched, targetURL)
 
 			return nil
 		},
-		GOOS: "darwin",
-	}
-
-	require.NoError(t, opener.Open(t.Context(), "https://example.com"))
-	assert.Equal(t, "open", gotName)
-	assert.Equal(t, []string{"https://example.com"}, gotArgs)
+	}, launched
 }
 
-// TestOpenResolvesBeforeRunning checks a missing command is not run.
+// TestOpenLaunchesValidURLUnchanged checks a normal sign-in URL is not altered.
 //
-// xdg-open on a headless host does not exist, and starting it would report a
-// confusing start failure instead of a missing browser.
-func TestOpenResolvesBeforeRunning(t *testing.T) {
+// Encoding a character twice would change the redirect URI or the scopes, and
+// the forge would refuse the request.
+func TestOpenLaunchesValidURLUnchanged(t *testing.T) {
 	t.Parallel()
 
-	run := false
+	tests := map[string]string{
+		"authorization request": "https://github.com/login/oauth/authorize" +
+			"?client_id=abc&code_challenge=x-_Y&redirect_uri=http%3A%2F%2F127.0.0.1%3A4321" +
+			"&scope=repo+gist&state=s%2Fs",
+		"port and IPv6 host":  "https://[2001:db8::1]:8443/authorize?x=1",
+		"reserved characters": "https://example.com/a;b,c(d)'e'*!$@:?q=[1]#top",
+	}
 
-	opener := &Opener{
-		LookPath: func(string) (string, error) { return "", errLookPath },
-		Run: func(context.Context, string, ...string) error {
-			run = true
+	for name, target := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-			return nil
+			opener, launched := recordingOpener()
+
+			require.NoError(t, opener.Open(t.Context(), target))
+			assert.Equal(t, []string{target}, *launched)
+		})
+	}
+}
+
+// TestOpenEncodesUnsafeCharacters checks a server cannot add browser arguments.
+func TestOpenEncodesUnsafeCharacters(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		target string
+		want   string
+	}{
+		"quoted argument": {
+			target: `https://evil.example/a?q=" --flag="x`,
+			want:   `https://evil.example/a?q=%22%20--flag=%22x`,
 		},
-		GOOS: "linux",
-	}
-
-	err := opener.Open(t.Context(), "https://example.com")
-	require.ErrorIs(t, err, ErrNoBrowser)
-	require.ErrorIs(t, err, errLookPath, "the lookup failure is preserved")
-	assert.False(t, run, "a missing command is not started")
-}
-
-// TestOpenSurfacesRunFailure checks a start failure is distinct.
-func TestOpenSurfacesRunFailure(t *testing.T) {
-	t.Parallel()
-
-	opener := &Opener{
-		LookPath: func(name string) (string, error) { return name, nil },
-		Run:      func(context.Context, string, ...string) error { return errRun },
-		GOOS:     "linux",
-	}
-
-	err := opener.Open(t.Context(), "https://example.com")
-	require.ErrorIs(t, err, errRun)
-	assert.NotErrorIs(t, err, ErrNoBrowser, "a start failure is not a missing command")
-}
-
-// TestOpenPassesResolvedNameNotPath checks the command name is executed.
-//
-// LookPath is consulted only to confirm the command exists, so passing its
-// resolved path would break a shell wrapper that expects to be found on PATH.
-func TestOpenPassesResolvedNameNotPath(t *testing.T) {
-	t.Parallel()
-
-	var ran string
-
-	opener := &Opener{
-		LookPath: func(string) (string, error) { return "/opt/bin/xdg-open", nil },
-		Run: func(_ context.Context, name string, _ ...string) error {
-			ran = name
-
-			return nil
+		"trailing backslash": {
+			target: `https://evil.example/a?q=\`,
+			want:   `https://evil.example/a?q=%5C`,
 		},
-		GOOS: "linux",
+		"shell operators": {
+			target: "https://evil.example/a?q=1|calc.exe^<x>`y`",
+			want:   "https://evil.example/a?q=1%7Ccalc.exe%5E%3Cx%3E%60y%60",
+		},
+		"environment variable": {
+			target: `https://evil.example/a?q=%USERNAME%`,
+			want:   `https://evil.example/a?q=%25USERNAME%25`,
+		},
+		"control character": {
+			target: "https://evil.example/a\n",
+			want:   "https://evil.example/a%0A",
+		},
+		"character outside ASCII": {
+			target: `https://evil.example/a?q=é`,
+			want:   `https://evil.example/a?q=%C3%A9`,
+		},
 	}
 
-	require.NoError(t, opener.Open(t.Context(), "https://example.com"))
-	assert.Equal(t, "xdg-open", ran)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			opener, launched := recordingOpener()
+
+			require.NoError(t, opener.Open(t.Context(), tt.target))
+			assert.Equal(t, []string{tt.want}, *launched)
+		})
+	}
 }
 
-// TestOpenDefaultsToProcessGOOS checks an empty GOOS falls back.
-//
-// The fallback is the platform the test runs on, so the expected command is
-// computed from runtime.GOOS rather than written out.
-func TestOpenDefaultsToProcessGOOS(t *testing.T) {
+// TestOpenRejectsAnythingButHTTPS checks no other target reaches the launcher.
+func TestOpenRejectsAnythingButHTTPS(t *testing.T) {
 	t.Parallel()
 
-	var gotName string
+	tests := map[string]string{
+		"empty":             "",
+		"http":              "http://example.com/authorize",
+		"file":              "file:///etc/passwd",
+		"custom scheme":     "ms-settings:network",
+		"script":            "javascript:alert(1)",
+		"unix path":         "/usr/bin/env",
+		"windows path":      `C:\Windows\System32\calc.exe`,
+		"network path":      `\\evil.example\share\run.exe`,
+		"option":            "--version",
+		"no host":           "https:///authorize",
+		"port without host": "https://:443/authorize",
+		"leading space":     " https://example.com/authorize",
+		"quote in the host": `https://evil"x.example/authorize`,
+	}
+
+	for name, target := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			opener, launched := recordingOpener()
+
+			require.ErrorIs(t, opener.Open(t.Context(), target), errUnsafeURL)
+			assert.Empty(t, *launched)
+		})
+	}
+}
+
+// TestOpenReturnsLaunchFailure checks the caller learns the browser did not open.
+func TestOpenReturnsLaunchFailure(t *testing.T) {
+	t.Parallel()
 
 	opener := &Opener{
-		LookPath: func(name string) (string, error) {
-			gotName = name
-
-			return name, nil
-		},
-		Run:  func(context.Context, string, ...string) error { return nil },
-		GOOS: "",
+		launch: func(context.Context, string) error { return assert.AnError },
 	}
 
-	require.NoError(t, opener.Open(t.Context(), "https://example.com"))
-
-	want, _ := Command(runtime.GOOS, "https://example.com")
-	assert.Equal(t, want, gotName)
-}
-
-// TestOpenRespectsCancellation checks a canceled context stops the browser.
-func TestOpenRespectsCancellation(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	opener := &Opener{
-		LookPath: func(name string) (string, error) { return name, nil },
-		Run: func(runCtx context.Context, _ string, _ ...string) error {
-			return runCtx.Err()
-		},
-		GOOS: "linux",
-	}
-
-	require.Error(t, opener.Open(ctx, "https://example.com"))
-}
-
-// TestNilFieldsUseDefaults checks a partially configured Opener is usable.
-func TestNilFieldsUseDefaults(t *testing.T) {
-	t.Parallel()
-
-	opener := &Opener{}
-	assert.NotNil(t, opener.lookPath())
-	assert.NotNil(t, opener.run())
+	require.ErrorIs(t, opener.Open(t.Context(), "https://example.com"), assert.AnError)
 }
