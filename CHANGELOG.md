@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Chores
 
+- Update nicholas-fedor/actionlint-action action to v1.0.20 by @renovate[bot] in [#104](https://github.com/nicholas-fedor/git-credential-oauth/pull/104)
+
+## [0.1.3] - 2026-12-22
+
+### Chores
+
 - Update nicholas-fedor/go-proxy-pull-action action to v1.1.53 by @renovate[bot] in [#102](https://github.com/nicholas-fedor/git-credential-oauth/pull/102)
 - Update securego/gosec action to v2.31.0 by @renovate[bot] in [#100](https://github.com/nicholas-fedor/git-credential-oauth/pull/100)
 - Update step-security/harden-runner action to v2.24.1 by @renovate[bot] in [#97](https://github.com/nicholas-fedor/git-credential-oauth/pull/97)
@@ -101,7 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Compare Releases
 
-- [unreleased](https://github.com/nicholas-fedor/git-credential-oauth/compare/v0.1.2...HEAD)
+- [unreleased](https://github.com/nicholas-fedor/git-credential-oauth/compare/v0.1.3...HEAD)
+- [0.1.3](https://github.com/nicholas-fedor/git-credential-oauth/compare/v0.1.2...v0.1.3)
 - [0.1.2](https://github.com/nicholas-fedor/git-credential-oauth/compare/v0.1.1...v0.1.2)
 - [0.1.1](https://github.com/nicholas-fedor/git-credential-oauth/compare/v0.1.0...v0.1.1)
 
