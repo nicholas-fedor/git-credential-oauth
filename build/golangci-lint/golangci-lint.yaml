@@ -213,7 +213,7 @@ linters:
       # Default: [ switch ]
       check:
         - switch
-        - map
+        - mapliteral
       # Presence of "default" case in switch statements satisfies exhaustiveness,
       # even if all enum members are not listed.
       # Default: false
@@ -229,12 +229,9 @@ linters:
       # Consider enums only in package scopes, not in inner scopes.
       # Default: false
       package-scope-only: false
-      # Only run exhaustive check on switches with "//exhaustive:enforce" comment.
+      # Only check code with an "//exhaustive:enforce" comment.
       # Default: false
-      explicit-exhaustive-switch: false
-      # Only run exhaustive check on map literals with "//exhaustive:enforce" comment.
-      # Default: false
-      explicit-exhaustive-map: false
+      explicit-exhaustive: false
       # Switch statement requires default case even if exhaustive.
       # Default: false
       default-case-required: false
@@ -3674,8 +3671,9 @@ linters:
       # Default: false
       multi-if: true
       # Enforces newlines (or comments) after every multi-line function signature.
+      # Off because gofumpt removes the blank line this asks for.
       # Default: false
-      multi-func: true
+      multi-func: false
 
     wrapcheck:
       # An array of strings specifying additional substrings of signatures to ignore.
