@@ -20,7 +20,8 @@ import (
 //   - targetURL: URL to open.
 //
 // Returns:
-//   - error: [ErrNoBrowser] when the command is not on PATH, or a run failure.
+//   - error: the command is not on PATH ([ErrNoBrowser]), ctx is done, or the
+//     command failed.
 func launch(ctx context.Context, targetURL string) error {
 	name := commandName(runtime.GOOS)
 
@@ -31,6 +32,11 @@ func launch(ctx context.Context, targetURL string) error {
 
 	err := cmd.Run()
 	if err != nil {
+		// A command killed by ctx reports only the signal that ended it.
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+
 		return fmt.Errorf("run %s: %w", name, err)
 	}
 

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -79,10 +80,37 @@ func TestLaunchReportsFailedCommand(t *testing.T) {
 
 // TestLaunchStopsWhenCanceled checks a canceled request opens nothing.
 func TestLaunchStopsWhenCanceled(t *testing.T) {
-	stubCommand(t, "exit 0")
+	started := filepath.Join(t.TempDir(), "started")
+	t.Setenv("STUB_OUTPUT", started)
+	stubCommand(t, `: > "$STUB_OUTPUT"`)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	require.ErrorIs(t, launch(ctx, "https://example.com"), context.Canceled)
+	assert.NoFileExists(t, started)
+}
+
+// TestLaunchReportsCancellationWhileRunning checks a command killed by a
+// canceled request is reported as canceled, not as a failed command.
+func TestLaunchReportsCancellationWhileRunning(t *testing.T) {
+	started := filepath.Join(t.TempDir(), "started")
+	t.Setenv("STUB_OUTPUT", started)
+	stubCommand(t, `: > "$STUB_OUTPUT"; exec /bin/sleep 10`)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	done := make(chan error, 1)
+
+	go func() { done <- launch(ctx, "https://example.com") }()
+
+	require.Eventually(t, func() bool {
+		_, err := os.Stat(started)
+
+		return err == nil
+	}, 5*time.Second, 5*time.Millisecond)
+	cancel()
+
+	require.ErrorIs(t, <-done, context.Canceled)
 }
