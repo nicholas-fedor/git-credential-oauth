@@ -76,6 +76,7 @@ tasks:
   lint:
     desc: "Run linter"
     cmds:
+      - golangci-lint config verify --config build/golangci-lint/golangci-lint.yaml
       - golangci-lint run --config build/golangci-lint/golangci-lint.yaml ./...
 
   bench:
