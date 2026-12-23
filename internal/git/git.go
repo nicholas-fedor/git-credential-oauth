@@ -73,6 +73,38 @@ func (g *Git) Get(
 	return configValue(stdout, runErr)
 }
 
+// GetScoped returns the git config value that was set for a URL.
+//
+// A scoped key has the form credential.<url>.<name>. Any other key applies to
+// every remote, and its value is ignored.
+//
+// Parameters:
+//   - ctx: cancellation context for the git process.
+//   - key: git config key, such as credential.oauthClientId.
+//   - rawURL: URL used for urlmatch, such as https://example.com.
+//
+// Returns:
+//   - value: trimmed stdout when a key scoped to a matching URL is set.
+//   - found: true when a non-empty value was read.
+//   - error: non-nil when git failed for a reason other than a missing key.
+func (g *Git) GetScoped(
+	ctx context.Context,
+	key, rawURL string,
+) (string, bool, error) {
+	// -c overrides every other source, so the unscoped key is empty here. Git
+	// still prefers a scoped key over it.
+	stdout, runErr := invoke(ctx, g.gitPath, lookupEnv(g.env), []string{
+		"-c",
+		key + "=",
+		"config",
+		"--get-urlmatch",
+		key,
+		rawURL,
+	})
+
+	return configValue(stdout, runErr)
+}
+
 // Run executes git with args and discards its output.
 //
 // args excludes the git binary. A nil error means git exited zero. Exit code 5
@@ -89,36 +121,6 @@ func (g *Git) Run(ctx context.Context, args ...string) error {
 	_, err := invoke(ctx, g.gitPath, nil, args)
 
 	return err
-}
-
-// Scoped reports whether the value [Git.Get] returns for key was set for a URL.
-//
-// A scoped key has the form credential.<url>.<name>. Any other key applies to
-// every remote.
-//
-// Parameters:
-//   - ctx: cancellation context for the git process.
-//   - key: git config key, such as credential.oauthClientId.
-//   - rawURL: URL used for urlmatch, such as https://example.com.
-//
-// Returns:
-//   - bool: true when a key scoped to a matching URL has a value.
-//   - error: non-nil when git failed for a reason other than a missing key.
-func (g *Git) Scoped(ctx context.Context, key, rawURL string) (bool, error) {
-	// -c overrides every other source, so the unscoped key is empty here. Git
-	// still prefers a scoped key over it.
-	stdout, runErr := invoke(ctx, g.gitPath, lookupEnv(g.env), []string{
-		"-c",
-		key + "=",
-		"config",
-		"--get-urlmatch",
-		key,
-		rawURL,
-	})
-
-	_, found, err := configValue(stdout, runErr)
-
-	return found, err
 }
 
 // lookupEnv returns the environment for a git config lookup.

@@ -34,13 +34,14 @@ func TestReaderGet(t *testing.T) {
 	require.Empty(t, value)
 }
 
-// TestReaderScoped checks which form of a key supplied the value.
+// TestReaderGetScoped checks only a scoped key supplies the value.
 //
 // A scoped key counts even when the unscoped key has the same value or comes
 // later in the file.
-func TestReaderScoped(t *testing.T) {
+func TestReaderGetScoped(t *testing.T) {
 	const (
-		setting  = "\n\toauthTokenURL = https://sso.example.com/token\n"
+		tokenURL = "https://sso.example.com/token"
+		setting  = "\n\toauthTokenURL = " + tokenURL + "\n"
 		unscoped = "[credential]" + setting
 		scoped   = `[credential "` + exampleHost + `"]` + setting
 		wildcard = `[credential "https://*.com"]` + setting
@@ -49,31 +50,32 @@ func TestReaderScoped(t *testing.T) {
 
 	tests := map[string]struct {
 		body string
-		want bool
+		want string
 	}{
-		"unset":                 {body: "", want: false},
-		"unscoped":              {body: unscoped, want: false},
-		"scoped":                {body: scoped, want: true},
-		"scoped, then unscoped": {body: scoped + unscoped, want: true},
-		"unscoped, then scoped": {body: unscoped + scoped, want: true},
-		"wildcard":              {body: wildcard, want: true},
-		"another host":          {body: unscoped + other, want: false},
+		"unset":                 {body: "", want: ""},
+		"unscoped":              {body: unscoped, want: ""},
+		"scoped":                {body: scoped, want: tokenURL},
+		"scoped, then unscoped": {body: scoped + unscoped, want: tokenURL},
+		"unscoped, then scoped": {body: unscoped + scoped, want: tokenURL},
+		"wildcard":              {body: wildcard, want: tokenURL},
+		"another host":          {body: unscoped + other, want: ""},
 	}
 
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			reader := git.New(isolatedGit(t, tt.body))
 
-			got, err := reader.Scoped(t.Context(), git.OAuthTokenURL, exampleHost)
+			got, found, err := reader.GetScoped(t.Context(), git.OAuthTokenURL, exampleHost)
 			require.NoError(t, err)
 			require.Equal(t, tt.want, got)
+			require.Equal(t, tt.want != "", found)
 		})
 	}
 }
 
-// TestReaderScopedSeesTheEnvironment checks an unscoped key set outside the
+// TestReaderGetScopedSeesTheEnvironment checks an unscoped key set outside the
 // config files.
-func TestReaderScopedSeesTheEnvironment(t *testing.T) {
+func TestReaderGetScopedSeesTheEnvironment(t *testing.T) {
 	reader := git.New(isolatedGit(t, ""))
 
 	t.Setenv("GIT_CONFIG_COUNT", "1")
@@ -84,9 +86,9 @@ func TestReaderScopedSeesTheEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 
-	scoped, err := reader.Scoped(t.Context(), git.OAuthTokenURL, exampleHost)
+	_, found, err = reader.GetScoped(t.Context(), git.OAuthTokenURL, exampleHost)
 	require.NoError(t, err)
-	require.False(t, scoped)
+	require.False(t, found)
 }
 
 // TestReaderIgnoresGitConfigVariable checks both lookups read the files that Git
@@ -109,9 +111,9 @@ func TestReaderIgnoresGitConfigVariable(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, found)
 
-	scoped, err := reader.Scoped(t.Context(), git.OAuthTokenURL, exampleHost)
+	_, found, err = reader.GetScoped(t.Context(), git.OAuthTokenURL, exampleHost)
 	require.NoError(t, err)
-	require.False(t, scoped)
+	require.False(t, found)
 }
 
 func TestRunnerUnsetMissingKey(t *testing.T) {
@@ -148,7 +150,7 @@ func TestReaderBrokenConfig(t *testing.T) {
 	require.NotEqual(t, git.ExitNeverStarted, gitErr.ExitCode)
 	require.NotEmpty(t, gitErr.Stderr)
 
-	_, err = reader.Scoped(t.Context(), git.OAuthClientID, exampleHost)
+	_, _, err = reader.GetScoped(t.Context(), git.OAuthClientID, exampleHost)
 	require.ErrorAs(t, err, &gitErr)
 }
 

@@ -200,12 +200,14 @@ func (s Service) checkEndpointScope(
 			continue
 		}
 
-		scoped, err := s.Deps.Config.Scoped(ctx, endpoint.key, gitURL)
+		scoped, _, err := s.Deps.Config.GetScoped(ctx, endpoint.key, gitURL)
 		if err != nil {
 			return fmt.Errorf("read scope of %s: %w", endpoint.key, err)
 		}
 
-		if !scoped {
+		// The config can change between the two lookups, so a scoped key counts
+		// only when it holds the value in use.
+		if scoped != endpoint.ref {
 			unscoped = append(unscoped, endpoint.key)
 		}
 	}

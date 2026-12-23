@@ -26,7 +26,9 @@ type ConfigReader interface {
 		key, rawURL string,
 	) (value string, found bool, err error)
 
-	// Scoped reports whether the value of key was set for a URL.
+	// GetScoped returns the git config value for key that was set for a URL.
+	//
+	// A value that applies to every remote is ignored.
 	//
 	// Parameters:
 	//   - ctx: cancellation and deadline.
@@ -34,7 +36,11 @@ type ConfigReader interface {
 	//   - rawURL: git URL used for urlmatch lookup.
 	//
 	// Returns:
-	//   - bool: false when the value applies to every remote.
-	//   - error: non-nil when the lookup failed.
-	Scoped(ctx context.Context, key, rawURL string) (bool, error)
+	//   - value: configured value when found is true.
+	//   - found: false when no scoped key is set.
+	//   - err: non-nil when the lookup failed.
+	GetScoped(
+		ctx context.Context,
+		key, rawURL string,
+	) (value string, found bool, err error)
 }

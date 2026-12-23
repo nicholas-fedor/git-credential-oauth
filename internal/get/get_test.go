@@ -24,7 +24,7 @@ type fakeConfig struct {
 	err      error
 	scopeErr error
 	values   map[string]string
-	scoped   map[string]bool
+	scoped   map[string]string
 	urls     []string
 }
 
@@ -41,9 +41,11 @@ func (c *fakeConfig) Get(_ context.Context, key, rawURL string) (string, bool, e
 	return value, found, nil
 }
 
-// Scoped reports whether key is marked as scoped to a host.
-func (c *fakeConfig) Scoped(_ context.Context, key, _ string) (bool, error) {
-	return c.scoped[key], c.scopeErr
+// GetScoped returns the value stored for the scoped form of key.
+func (c *fakeConfig) GetScoped(_ context.Context, key, _ string) (string, bool, error) {
+	value, found := c.scoped[key]
+
+	return value, found, c.scopeErr
 }
 
 // recordingLogger keeps every warning it receives.
@@ -174,7 +176,7 @@ func TestGetRefusesAnUnscopedEndpointKey(t *testing.T) {
 
 	tests := map[string]struct {
 		values  map[string]string
-		scoped  map[string]bool
+		scoped  map[string]string
 		refused string
 		refresh string
 		opts    Options
@@ -195,7 +197,12 @@ func TestGetRefusesAnUnscopedEndpointKey(t *testing.T) {
 		},
 		"only one key scoped": {
 			values:  map[string]string{keyAuthURL: authorize, keyTokenURL: token},
-			scoped:  map[string]bool{keyAuthURL: true},
+			scoped:  map[string]string{keyAuthURL: authorize},
+			refused: "credential.oauthTokenURL",
+		},
+		"scoped key with another value": {
+			values:  map[string]string{keyTokenURL: token},
+			scoped:  map[string]string{keyTokenURL: "https://new.example.com/token"},
 			refused: "credential.oauthTokenURL",
 		},
 		"URL without a scheme": {
@@ -204,7 +211,7 @@ func TestGetRefusesAnUnscopedEndpointKey(t *testing.T) {
 		},
 		"scoped keys": {
 			values: map[string]string{keyAuthURL: authorize, keyTokenURL: token},
-			scoped: map[string]bool{keyAuthURL: true, keyTokenURL: true},
+			scoped: map[string]string{keyAuthURL: authorize, keyTokenURL: token},
 		},
 		"server is the remote": {
 			values: map[string]string{keyTokenURL: "https://GIT.example.com:443/token"},
