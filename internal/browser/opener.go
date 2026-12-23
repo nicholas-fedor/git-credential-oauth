@@ -7,105 +7,86 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"runtime"
+	"net/url"
+	"regexp"
 )
 
-// Opener opens a URL with the platform browser command.
+// Opener opens an https URL in the user's browser.
 type Opener struct {
-	// LookPath resolves a command name on PATH.
+	// launch hands a checked URL to the operating system.
 	//
-	// Nil uses [exec.LookPath].
-	LookPath func(string) (string, error)
-
-	// Run starts the command and waits for it to exit.
-	//
-	// Nil uses [exec.CommandContext].
-	Run func(ctx context.Context, name string, args ...string) error
-
-	// GOOS is the operating system name used to select the command.
-	//
-	// Empty uses [runtime.GOOS].
-	GOOS string
+	// Nil uses xdg-open on Linux, open on macOS, and ShellExecuteW on Windows.
+	launch func(ctx context.Context, targetURL string) error
 }
 
-// ErrNoBrowser is returned when the platform browser command is not on PATH.
-var ErrNoBrowser = errors.New("browser command not found")
+// schemeHTTPS is the only URL scheme that is opened.
+const schemeHTTPS = "https"
 
-// Open starts the platform browser for targetURL.
+var (
+	// ErrNoBrowser is returned when the command that opens a browser is not on
+	// PATH.
+	ErrNoBrowser = errors.New("browser command not found")
+
+	// errUnsafeURL is returned for anything but an https URL with a host.
+	errUnsafeURL = errors.New("not a valid https URL")
+)
+
+// Open opens targetURL in the user's browser.
 //
-// A nil LookPath uses [exec.LookPath]. A nil Run uses [exec.CommandContext].
-// An empty GOOS uses [runtime.GOOS]. A missing command returns ErrNoBrowser.
-// A start failure is a different error.
+// Characters that are not allowed in a URL are percent-encoded first.
 //
 // Parameters:
-//   - ctx: cancellation and deadline for the browser process.
-//   - targetURL: URL or path to open.
+//   - ctx: cancellation and deadline for starting the browser.
+//   - targetURL: https URL to open.
 //
 // Returns:
-//   - error: ErrNoBrowser when the command is missing, or a run failure.
+//   - error: targetURL is not an https URL with a host, [ErrNoBrowser] when the
+//     browser command is missing, or a launch failure.
 func (o *Opener) Open(ctx context.Context, targetURL string) error {
-	commandName, commandArgs := Command(o.platform(), targetURL)
+	// Encode first, so the URL that is checked is the one that is opened.
+	escaped := escapeURL(targetURL)
 
-	// Confirm the command exists. Execute the name, not a resolved path.
-	_, err := o.lookPath()(commandName)
+	parsed, err := url.Parse(escaped)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrNoBrowser, err)
+		return fmt.Errorf("%w: %w", errUnsafeURL, err)
 	}
 
-	err = o.run()(ctx, commandName, commandArgs...)
-	if err != nil {
-		return fmt.Errorf("run browser %s: %w", commandName, err)
+	// The operating system runs a program when it is given a path to one.
+	if parsed.Scheme != schemeHTTPS || parsed.Hostname() == "" {
+		return fmt.Errorf("%w: %q", errUnsafeURL, targetURL)
 	}
 
-	return nil
+	open := o.launch
+	if open == nil {
+		open = launch
+	}
+
+	return open(ctx, escaped)
 }
 
-// lookPath returns the configured resolver, or the exec default.
+// escapeURL percent-encodes the characters a URL may not contain.
+//
+// Windows puts the URL in the browser's command line, where a quote, space, or
+// backslash could start another argument. Valid URLs are returned unchanged.
 //
 // Parameters:
-//   - o: opener whose LookPath is read.
+//   - targetURL: URL to encode.
 //
 // Returns:
-//   - func(string) (string, error): configured resolver, or defaultLookPath.
-func (o *Opener) lookPath() func(string) (string, error) {
-	if o.LookPath != nil {
-		return o.LookPath
-	}
+//   - string: URL that holds only characters RFC 3986 allows.
+func escapeURL(targetURL string) string {
+	// This matches a percent-encoded byte, or one character that RFC 3986 does
+	// not allow in a URL. It is compiled here because most runs open no browser.
+	escapable := regexp.MustCompile(
+		`%[0-9A-Fa-f]{2}|[^A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=]`,
+	)
 
-	return defaultLookPath
-}
+	return escapable.ReplaceAllStringFunc(targetURL, func(match string) string {
+		// A longer match that starts with a percent sign is already encoded.
+		if len(match) > 1 && match[0] == '%' {
+			return match
+		}
 
-// platform returns the configured GOOS, or the process GOOS.
-//
-// Parameters:
-//   - o: opener whose GOOS is read.
-//
-// Returns:
-//   - string: configured GOOS, or [runtime.GOOS].
-func (o *Opener) platform() string {
-	if o.GOOS != "" {
-		return o.GOOS
-	}
-
-	return runtime.GOOS
-}
-
-// run returns the configured starter, or the exec default.
-//
-// Parameters:
-//   - o: opener whose Run is read.
-//
-// Returns:
-//   - func(ctx [context.Context], name string, args ...string) error:
-//     configured starter, or defaultRun.
-func (o *Opener) run() func(
-	ctx context.Context,
-	name string,
-	args ...string,
-) error {
-	if o.Run != nil {
-		return o.Run
-	}
-
-	return defaultRun
+		return url.PathEscape(match)
+	})
 }

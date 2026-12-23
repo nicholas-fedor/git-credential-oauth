@@ -31,7 +31,7 @@ Git sends at least `protocol` and `host`, and may add `username`, `path`, `wwwau
 This is the OAuth authorization code grant with PKCE, as [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) describes for native applications.
 
 1. The helper starts a web server on `127.0.0.1`, on a free port the system picks.
-2. It opens the forge's authorization page in your browser with `xdg-open` on Linux, `open` on macOS, or `start` on Windows. The request carries the client ID, the scopes, a random `state`, an S256 PKCE challenge, and `http://127.0.0.1:<port>` as the redirect.
+2. It opens the forge's authorization page in your browser with `xdg-open` on Linux, `open` on macOS, or `ShellExecuteW` on Windows. It opens only `https` addresses. The request carries the client ID, the scopes, a random `state`, an S256 PKCE challenge, and `http://127.0.0.1:<port>` as the redirect.
 3. You approve. The forge redirects your browser to the local server with an authorization code, and the page tells you to return to Git.
 4. The helper checks `state`, and `iss` when the forge sends it. It then exchanges the code and the PKCE verifier, and the client secret when you configured one, for a token.
 

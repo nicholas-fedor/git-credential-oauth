@@ -56,11 +56,7 @@ func newGetter(
 //   - *oauth.ConfigAcquirer: acquirer used by get.
 func newAcquirer(diag io.Writer, log logger) *oauth.ConfigAcquirer {
 	return &oauth.ConfigAcquirer{
-		Browser: &browser.Opener{
-			LookPath: nil,
-			Run:      nil,
-			GOOS:     "",
-		},
+		Browser:  &browser.Opener{},
 		Callback: newCallbackFactory(),
 		Prompter: terminalPrompter{diag: diag},
 		Doer:     http.DefaultClient,
