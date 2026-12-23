@@ -145,7 +145,7 @@ git config --global credential.https://github.com.oauthClientSecret <client secr
 | GitHub Enterprise Server | `https://<host>/settings/applications/new` | `oauthClientId`, `oauthClientSecret` |
 | gitlab.com, other GitLab hosts | `https://<host>/-/user_settings/applications`, with **Confidential** cleared and the `read_repository` and `write_repository` scopes | `oauthClientId` |
 | bitbucket.org | Workspace settings, **OAuth consumers**, with repository read and write permissions | `oauthClientId`, `oauthClientSecret` |
-| android.googlesource.com | `https://console.developers.google.com/auth/clients`, an OAuth client ID of type **Desktop app** | `oauthClientId`, `oauthClientSecret` |
+| any googlesource.com host | `https://console.developers.google.com/auth/clients`, an OAuth client ID of type **Desktop app** | `oauthClientId`, `oauthClientSecret` |
 | gitea.com, codeberg.org, any Gitea or Forgejo | Nothing to register | None |
 
 Gitea and Forgejo need nothing because those servers register an application for this helper themselves. It belongs to the instance, not to this project or anyone's account.

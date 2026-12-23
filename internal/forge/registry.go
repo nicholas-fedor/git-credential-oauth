@@ -3,7 +3,10 @@
 
 package forge
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Registry looks up OAuth clients and reports which kinds are self-hosted.
 type Registry interface {
@@ -64,7 +67,8 @@ func New() *Table {
 //   - t: registry. A nil receiver returns nil.
 //
 // Returns:
-//   - hosts: sorted host names. The slice is safe to mutate.
+//   - hosts: sorted host names. *.googlesource.com stands for every host under
+//     that domain. The slice is safe to mutate.
 func (t *Table) Hosts() []string {
 	if t == nil {
 		return nil
@@ -74,6 +78,9 @@ func (t *Table) Hosts() []string {
 }
 
 // Lookup returns a copy of the client registered for host.
+//
+// Every host under googlesource.com shares one client, because they all sign in
+// at Google with the same scope.
 //
 // Parameters:
 //   - host: Git hostname. Case and port 443 are ignored.
@@ -86,7 +93,14 @@ func (t *Table) Lookup(host string) (Client, bool) {
 		return Client{}, false
 	}
 
-	client, ok := t.byHost[canonicalHost(host)]
+	name := canonicalHost(host)
+
+	client, ok := t.byHost[name]
+	if !ok && strings.HasSuffix(name, suffixGoogleSource) {
+		client, ok = t.byHost[hostGoogleSource]
+		client.Host = name
+	}
+
 	if !ok {
 		return Client{}, false
 	}

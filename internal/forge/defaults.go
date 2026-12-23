@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	// builtinHostCount is the number of hosts in the built-in registry.
+	// builtinHostCount is the number of entries in the built-in registry.
 	builtinHostCount = 15
 
 	// hostGitHub is the public GitHub host.
@@ -43,8 +43,10 @@ const (
 	hostCodeberg = "codeberg.org"
 	// hostBitbucket is the public Bitbucket host.
 	hostBitbucket = "bitbucket.org"
-	// hostAndroidGoogleSource is the Android Google Source host.
-	hostAndroidGoogleSource = "android.googlesource.com"
+	// suffixGoogleSource ends the name of every Google Source host.
+	suffixGoogleSource = ".googlesource.com"
+	// hostGoogleSource is the one entry that stands for every Google Source host.
+	hostGoogleSource = "*" + suffixGoogleSource
 
 	// scopeRepo is the GitHub repository scope.
 	scopeRepo = "repo"
@@ -253,13 +255,13 @@ func gitlabHosts() []string {
 	}
 }
 
-// googleClient returns the android.googlesource.com client.
+// googleClient returns the client for every Google Source host.
 //
 // Returns:
 //   - Client: browser-flow Google Source client, awaiting operator keys.
 func googleClient() Client {
 	return newClient(
-		hostAndroidGoogleSource,
+		hostGoogleSource,
 		KindGoogleSource,
 		"",
 		googleScopes(),

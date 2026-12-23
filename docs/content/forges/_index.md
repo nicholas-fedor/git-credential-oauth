@@ -158,10 +158,9 @@ Set `oauthClientSecret` too if the host issues one. Endpoint values may be relat
 
 The forge family decides the endpoints, the scopes, and which grants are offered. It is worked out for each request, in this order:
 
-1. **A known hostname.** `github.com`, `gist.github.com`, `gitlab.com`, `gitlab.freedesktop.org`, `gitlab.gnome.org`, `code.videolan.org`, `salsa.debian.org`, `gitlab.haskell.org`, `gitlab.alpinelinux.org`, `codebase.helmholtz.cloud`, `invent.kde.org`, `gitea.com`, `codeberg.org`, `bitbucket.org`, and `android.googlesource.com`.
+1. **A known hostname.** `github.com`, `gist.github.com`, `gitlab.com`, `gitlab.freedesktop.org`, `gitlab.gnome.org`, `code.videolan.org`, `salsa.debian.org`, `gitlab.haskell.org`, `gitlab.alpinelinux.org`, `codebase.helmholtz.cloud`, `invent.kde.org`, `gitea.com`, `codeberg.org`, `bitbucket.org`, and every host under `googlesource.com`.
 2. **A hostname prefix.** `gitlab.` is GitLab, `gitea.` is Gitea, `forgejo.` is Forgejo, and `github.` is GitHub Enterprise Server.
 3. **The `WWW-Authenticate` realm** the server sent: `GitLab`, `Gitea`, `Forgejo`, or `GitHub`.
-4. **A `.googlesource.com` suffix**, which is Google Source.
 
 A host that matches none of these is unrecognized, and is configured as described under [Anything else](#anything-else).
 

@@ -38,8 +38,8 @@ func TestDetectUsesRegistryBeforePrefix(t *testing.T) {
 			want: KindGitHub,
 		},
 		{
-			name: "google source host",
-			host: "android.googlesource.com",
+			name: "google source host with a forge prefix",
+			host: "gitlab.googlesource.com",
 			want: KindGoogleSource,
 		},
 	}
@@ -70,7 +70,6 @@ func TestDetectPrefixesSelfHosted(t *testing.T) {
 		{name: "gitea prefix", host: "gitea.example.com", want: KindGitea},
 		{name: "forgejo prefix", host: "forgejo.example.com", want: KindForgejo},
 		{name: "github prefix is enterprise", host: "github.acme.io", want: KindGitHubEnterprise},
-		{name: "googlesource suffix", host: "code.googlesource.com", want: KindGoogleSource},
 		{name: "unknown host", host: "git.example.org", want: KindUnknown},
 		{name: "empty host", host: "", want: KindUnknown},
 	}
