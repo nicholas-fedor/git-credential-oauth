@@ -114,6 +114,11 @@ func (s Service) Get(
 		return credential.Response{}, err
 	}
 
+	overrides, err = s.ignoreUnscopedClient(ctx, gitURL, overrides)
+	if err != nil {
+		return credential.Response{}, err
+	}
+
 	resolved, err := resolve(ctx, s.Deps.Forges, gitURL, req, opts, overrides)
 	s.noteWarnings(ctx, &resolved)
 
@@ -148,7 +153,7 @@ func (s Service) acquire(
 
 	token, err := s.Deps.Auth.Acquire(ctx, resolved.Config, resolved.Input)
 	if err != nil {
-		return oauth.Token{}, wrapAcquire(err)
+		return oauth.Token{}, wrapAcquire(err, resolved.Ignored)
 	}
 
 	return token, nil
@@ -200,9 +205,9 @@ func (s Service) checkEndpointScope(
 			continue
 		}
 
-		scoped, _, err := s.Deps.Config.GetScoped(ctx, endpoint.key, gitURL)
+		scoped, _, err := s.readScopedKey(ctx, endpoint.key, gitURL)
 		if err != nil {
-			return fmt.Errorf("read scope of %s: %w", endpoint.key, err)
+			return err
 		}
 
 		// The config can change between the two lookups, so a scoped key counts
@@ -221,6 +226,68 @@ func (s Service) checkEndpointScope(
 			"that uses that server, as in credential.https://<git host>.oauthTokenURL",
 		errUnscopedEndpoint, remote, joinKeys(unscoped),
 	)
+}
+
+// ignoreUnscopedClient drops a client ID and secret that apply to every remote,
+// unless the remote is in the registry. A warning names each dropped key.
+//
+// A hostile remote can send the browser on to the forge that knows the client
+// ID. The helper would then give the resulting code and the secret to the
+// hostile token endpoint, which can exchange them for a token on that forge. A
+// remote cannot change the endpoints of a host in the registry.
+//
+// Parameters:
+//   - ctx: cancellation and request scope.
+//   - gitURL: Git remote URL matched by git config.
+//   - overrides: git config values already read for the URL.
+//
+// Returns:
+//   - configOverrides: values with only a scoped client ID and secret, and the
+//     keys that were dropped.
+//   - error: config lookup failure.
+func (s Service) ignoreUnscopedClient(
+	ctx context.Context,
+	gitURL string,
+	overrides configOverrides,
+) (configOverrides, error) {
+	if s.Deps.Forges == nil {
+		return overrides, nil
+	}
+
+	_, registered := s.Deps.Forges.Lookup(namedHost(gitURL))
+	if registered {
+		return overrides, nil
+	}
+
+	client := []struct {
+		value *string
+		found *bool
+		key   string
+	}{
+		{key: keyClientID, value: &overrides.ClientID, found: &overrides.ClientIDFound},
+		{key: keyClientSecret, value: &overrides.ClientSecret, found: &overrides.ClientSecretFound},
+	}
+
+	for _, setting := range client {
+		if !*setting.found {
+			continue
+		}
+
+		scoped, found, err := s.readScopedKey(ctx, setting.key, gitURL)
+		if err != nil {
+			return configOverrides{}, err
+		}
+
+		*setting.value, *setting.found = scoped, found
+
+		if !found {
+			overrides.Ignored = append(overrides.Ignored, setting.key)
+		}
+	}
+
+	warnIgnoredKeys(ctx, s.Deps.Log, overrides.Ignored)
+
+	return overrides, nil
 }
 
 // noteWarnings logs non-fatal resolve findings.
@@ -343,6 +410,30 @@ func (s Service) readOverrides(
 	return overrides, nil
 }
 
+// readScopedKey returns one trimmed config value that was set for a URL.
+//
+// Parameters:
+//   - ctx: cancellation and request scope.
+//   - key: full git config key that has a value for gitURL.
+//   - gitURL: Git remote URL matched by git config.
+//
+// Returns:
+//   - string: trimmed value.
+//   - bool: true when a scoped key is set.
+//   - error: config lookup failure.
+func (s Service) readScopedKey(
+	ctx context.Context,
+	key string,
+	gitURL string,
+) (string, bool, error) {
+	value, found, err := s.Deps.Config.GetScoped(ctx, key, gitURL)
+	if err != nil {
+		return "", false, fmt.Errorf("read scope of %s: %w", key, err)
+	}
+
+	return strings.TrimSpace(value), found, nil
+}
+
 // overrideSetters describes every key readOverrides loads.
 //
 // The order is the order the keys are read in, which is the order they are
@@ -390,6 +481,20 @@ func overrideSetters(overrides *configOverrides) []overrideSetter {
 	}
 }
 
+// warnIgnoredKeys logs client keys that were left out for having no host scope.
+//
+// Parameters:
+//   - ctx: cancellation and request scope.
+//   - log: destination. Nil skips the warning.
+//   - keys: full git config keys. Empty skips the warning.
+func warnIgnoredKeys(ctx context.Context, log Logger, keys []string) {
+	if log == nil || len(keys) == 0 {
+		return
+	}
+
+	log.Warn(ctx, "ignored oauth client keys with no host scope", "keys", keys)
+}
+
 // warnInvalidMargin logs a duration that could not be parsed.
 //
 // A nil logger is ignored.
@@ -432,14 +537,22 @@ func noteScopeShape(
 // wrapAcquire wraps a token acquisition error and preserves
 // ErrDeviceUnsupported.
 //
+// A forge that rejects the client cannot say that a configured key was left out,
+// so the message names each ignored key.
+//
 // Parameters:
 //   - err: error from Acquire.
+//   - ignored: full keys dropped for having no host scope.
 //
 // Returns:
 //   - error: wrapped acquisition error. ErrDeviceUnsupported still matches.
-func wrapAcquire(err error) error {
+func wrapAcquire(err error, ignored []string) error {
 	if errors.Is(err, oauth.ErrDeviceUnsupported) {
 		return fmt.Errorf("device flow unsupported: %w", err)
+	}
+
+	if len(ignored) > 0 {
+		return fmt.Errorf("acquire oauth token: %w.%s", err, ignoredHint(ignored))
 	}
 
 	return fmt.Errorf("acquire oauth token: %w", err)

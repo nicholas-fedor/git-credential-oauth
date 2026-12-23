@@ -172,10 +172,18 @@ func FromMetadata(kind Kind, host string, meta Metadata) (Client, bool, error) {
 // Returns:
 //   - bool: true when both name one server.
 func SameHost(first, second string) bool {
-	return strings.EqualFold(
-		strings.TrimSuffix(first, defaultPortSuffix),
-		strings.TrimSuffix(second, defaultPortSuffix),
-	)
+	return canonicalHost(first) == canonicalHost(second)
+}
+
+// canonicalHost returns the one spelling used to compare https hosts.
+//
+// Parameters:
+//   - host: hostname, including a port when present.
+//
+// Returns:
+//   - string: lowercase host without port 443. Any other port is kept.
+func canonicalHost(host string) string {
+	return strings.ToLower(strings.TrimSuffix(host, defaultPortSuffix))
 }
 
 // publishedEndpoint converts a metadata document into an endpoint.

@@ -9,7 +9,7 @@ package forge
 // already known by the caller, and Scheme would only repeat the transport that
 // the URL already carries.
 type Detected struct {
-	// Host is the Git hostname, compared as given.
+	// Host is the Git hostname, in lowercase and without port 443.
 	Host string
 
 	// Realm is the WWW-Authenticate realm, empty when the host sent none.

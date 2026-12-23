@@ -10,7 +10,7 @@ type Registry interface {
 	// Lookup returns the client registered for host.
 	//
 	// Parameters:
-	//   - host: Git hostname, compared as given.
+	//   - host: Git hostname. Case and port 443 are ignored.
 	//
 	// Returns:
 	//   - client: registered client, or the zero client when missing.
@@ -76,7 +76,7 @@ func (t *Table) Hosts() []string {
 // Lookup returns a copy of the client registered for host.
 //
 // Parameters:
-//   - host: Git hostname, compared as given.
+//   - host: Git hostname. Case and port 443 are ignored.
 //
 // Returns:
 //   - client: cloned client, or the zero client when missing.
@@ -86,7 +86,7 @@ func (t *Table) Lookup(host string) (Client, bool) {
 		return Client{}, false
 	}
 
-	client, ok := t.byHost[host]
+	client, ok := t.byHost[canonicalHost(host)]
 	if !ok {
 		return Client{}, false
 	}
@@ -110,7 +110,8 @@ func (t *Table) SelfHosted(kind Kind) bool {
 // The receiver map is not mutated. Scope slices on entries are cloned.
 //
 // Parameters:
-//   - entries: clients to add. Host is the map key.
+//   - entries: clients to add. Host is the map key, in lowercase and without port
+//     443.
 //
 // Returns:
 //   - table: new registry containing the previous hosts plus entries.
@@ -119,6 +120,9 @@ func (t *Table) With(entries ...Client) *Table {
 
 	for _, entry := range entries {
 		cloned := cloneClient(entry)
+
+		cloned.Host = canonicalHost(cloned.Host)
+
 		if _, exists := next.byHost[cloned.Host]; !exists {
 			next.hosts = append(next.hosts, cloned.Host)
 		}

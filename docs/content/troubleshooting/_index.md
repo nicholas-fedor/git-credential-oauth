@@ -56,6 +56,8 @@ git config --get-urlmatch credential.oauthClientId https://github.com
 
 No output means the key's URL does not match the remote. Keys are matched by scheme and host, and `https://gist.github.com` does not inherit from `https://github.com`.
 
+If the message ends with `Ignored, because a key with no host scope applies to every remote`, the keys listed there are set without a host. Set the keys named before it instead, which include the host. [Configuration keys](/configuration/keys/) explains why.
+
 ### `remote must use https`
 
 The remote uses a protocol such as `http`, which would send the token unencrypted. Change the remote to `https`:
@@ -158,6 +160,8 @@ The exchange of the authorization code for a token failed, and the error names t
 
 - **GitHub, Bitbucket, Google Source:** the client secret is missing or wrong. Set `oauthClientSecret` for that host, or generate a new secret.
 - **GitLab, Gitea, Forgejo:** the application was registered as confidential, so the forge expects a secret. Clear **Confidential** on the application, or set `oauthClientSecret`.
+
+A client ID or secret set without a host is used only on a [known hostname](/forges/#how-a-host-is-classified). On any other host, the error names each key that was ignored.
 
 ## Every command opens a browser
 

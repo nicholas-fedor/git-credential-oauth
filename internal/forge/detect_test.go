@@ -171,6 +171,24 @@ func TestDetectJoinsMultipleChallenges(t *testing.T) {
 	assert.Equal(t, KindGitea, got.Kind, "a known realm wins over an earlier unknown one")
 }
 
+// TestDetectIgnoresCaseAndTheDefaultPort checks what depends on the host name.
+//
+// Bitbucket accepts a token only with its own username, so a missed name would
+// make Git send one that Bitbucket refuses.
+func TestDetectIgnoresCaseAndTheDefaultPort(t *testing.T) {
+	t.Parallel()
+
+	bitbucket := Detect(New(), "BitBucket.org:443", "")
+	assert.Equal(t, Detected{Kind: KindBitbucket, Host: "bitbucket.org"}, bitbucket)
+	assert.Equal(t, usernameTokenAuth, bitbucket.DefaultUsername())
+
+	assert.Equal(
+		t,
+		Detected{Kind: KindGitLab, Host: "gitlab.example.com:8443"},
+		Detect(New(), "GitLab.example.com:8443", ""),
+	)
+}
+
 // TestDetectWithNilRegistry checks a nil registry is a miss, not a panic.
 func TestDetectWithNilRegistry(t *testing.T) {
 	t.Parallel()

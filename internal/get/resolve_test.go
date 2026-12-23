@@ -248,6 +248,18 @@ func TestMissingConfigHintNamesEndpointsOnceAnIDIsSet(t *testing.T) {
 	assert.NotContains(t, hint, "Register")
 }
 
+// TestIgnoredHint checks the sentence is added only when a key was dropped.
+func TestIgnoredHint(t *testing.T) {
+	t.Parallel()
+
+	assert.Empty(t, ignoredHint(nil))
+	assert.Equal(
+		t,
+		" Ignored, because a key with no host scope applies to every remote: credential.oauthClientSecret.",
+		ignoredHint([]string{keyClientSecret}),
+	)
+}
+
 // canceledContext returns a context that is already done.
 //
 // Resolving a self-hosted client fetches the server's metadata document. A
@@ -301,6 +313,36 @@ func TestResolveCompletesABuiltInHostFromOverrides(t *testing.T) {
 		PKCE:         true,
 	}, got.Input)
 	assert.Equal(t, DefaultExpiryMargin, got.Margin)
+}
+
+// TestResolveUsesTheBuiltInEndpoints checks each spelling of a built-in host
+// that may use an unscoped client signs in at the built-in endpoints.
+func TestResolveUsesTheBuiltInEndpoints(t *testing.T) {
+	t.Parallel()
+
+	client, registered := forge.New().Lookup("gitlab.com")
+	require.True(t, registered)
+
+	for _, host := range []string{"gitlab.com", "gitlab.com:443", "GitLab.com"} {
+		t.Run(host, func(t *testing.T) {
+			t.Parallel()
+
+			gitURL := "https://" + host
+			svc := Service{Deps: Deps{Config: &fakeConfig{}, Forges: forge.New()}}
+
+			overrides, err := svc.ignoreUnscopedClient(
+				t.Context(), gitURL, configOverrides{ClientID: "id", ClientIDFound: true},
+			)
+			require.NoError(t, err)
+
+			got, err := resolve(
+				canceledContext(t), forge.New(), gitURL, credential.Request{Host: host}, Options{}, overrides,
+			)
+			require.NoError(t, err)
+			assert.Equal(t, "id", got.Config.ClientID)
+			assert.Equal(t, client.Endpoint, got.Config.Endpoint)
+		})
+	}
 }
 
 // TestResolveMarksAConfiguredDeviceHost checks that only a value with a host
