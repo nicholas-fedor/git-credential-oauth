@@ -116,6 +116,23 @@ func TestReaderIgnoresGitConfigVariable(t *testing.T) {
 	require.False(t, found)
 }
 
+// TestRunnerIgnoresGitConfigVariable checks Run edits the user's own config file
+// while GIT_CONFIG names another one.
+//
+// Git config refuses --global when it sees that variable.
+func TestRunnerIgnoresGitConfigVariable(t *testing.T) {
+	runner := git.New(isolatedGit(t, ""))
+
+	t.Setenv("GIT_CONFIG", filepath.Join(t.TempDir(), "other"))
+
+	err := runner.Run(t.Context(), "config", "--global", git.OAuthClientID, exampleID)
+	require.NoError(t, err)
+
+	value, _, err := runner.Get(t.Context(), git.OAuthClientID, exampleHost)
+	require.NoError(t, err)
+	require.Equal(t, exampleID, value)
+}
+
 func TestRunnerUnsetMissingKey(t *testing.T) {
 	gitPath := isolatedGit(t, exampleConfig())
 	runner := git.New(gitPath)

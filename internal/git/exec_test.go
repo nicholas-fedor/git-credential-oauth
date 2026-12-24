@@ -8,25 +8,35 @@ import (
 	"io/fs"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestCommandCopiesTheEnvironment checks a caller's slice is not shared.
-func TestCommandCopiesTheEnvironment(t *testing.T) {
-	t.Parallel()
+// TestCommandLeavesOutGitConfig checks Git gets every variable but GIT_CONFIG.
+//
+// GIT_CONFIG_GLOBAL and GIT_CONFIG_NOSYSTEM select the files that Git reads, so
+// they have to reach it.
+func TestCommandLeavesOutGitConfig(t *testing.T) {
+	tests := map[string]bool{
+		"GIT_CONFIG":          false,
+		"Git_Config":          false,
+		"GIT_CONFIG_GLOBAL":   true,
+		"GIT_CONFIG_NOSYSTEM": true,
+		"HOME":                true,
+	}
 
-	env := []string{"A=1"}
-	cmd := command(t.Context(), "/bin/true", env, []string{"x"})
-	env[0] = "A=changed"
+	for name, kept := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "value")
 
-	assert.Equal(t, []string{"A=1"}, cmd.Env)
-	assert.Equal(t, []string{"/bin/true", "x"}, cmd.Args)
+			cmd := command(t.Context(), "/bin/true", nil)
 
-	inherited := command(t.Context(), "/bin/true", nil, nil)
-	assert.Nil(t, inherited.Env, "a nil environment inherits the process's")
+			assert.Equal(t, kept, slices.Contains(cmd.Env, name+"=value"))
+		})
+	}
 }
 
 // TestExitCodeOfAProcessThatNeverRan covers a missing binary.
@@ -42,7 +52,7 @@ func TestInvokeReportsAMissingBinary(t *testing.T) {
 
 	missing := filepath.Join(t.TempDir(), "no-such-git")
 
-	_, err := invoke(t.Context(), missing, nil, []string{"version"})
+	_, err := invoke(t.Context(), missing, []string{"version"})
 
 	gitErr, ok := errors.AsType[*Error](err)
 	require.True(t, ok, "error %v", err)
@@ -65,11 +75,11 @@ func TestInvokeCapturesOutputAndExitStatus(t *testing.T) {
 		t.Skip("git is not installed")
 	}
 
-	stdout, err := invoke(t.Context(), gitPath, nil, []string{"version"})
+	stdout, err := invoke(t.Context(), gitPath, []string{"version"})
 	require.NoError(t, err)
 	assert.Contains(t, stdout, "git version")
 
-	_, err = invoke(t.Context(), gitPath, nil, []string{"no-such-subcommand"})
+	_, err = invoke(t.Context(), gitPath, []string{"no-such-subcommand"})
 
 	gitErr, ok := errors.AsType[*Error](err)
 	require.True(t, ok, "error %v", err)

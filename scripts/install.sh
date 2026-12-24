@@ -416,11 +416,27 @@ configure_git() {
 		return 0
 	fi
 
-	if git config --global --get-all credential.helper >/dev/null 2>&1; then
+	# git config refuses --global while GIT_CONFIG is set.
+	unset GIT_CONFIG
+
+	config_status=0
+	git config --global --get-all credential.helper >/dev/null || config_status=$?
+
+	case "$config_status" in
+	0)
 		info "credential.helper is already set and was left unchanged"
 		info "next: run '${BINARY} configure' to replace it"
 		return 0
-	fi
+		;;
+	1)
+		# No helper is set.
+		;;
+	*)
+		info "the git config could not be read, so it was left alone"
+		info "next: fix it, then run '${BINARY} configure' to finish setup"
+		return 0
+		;;
+	esac
 
 	if "$binary" configure; then
 		info "configured ${BINARY} as a git credential helper"
