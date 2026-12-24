@@ -504,6 +504,7 @@ func TestResolveDerivesASelfHostedGiteaWithoutConfiguration(t *testing.T) {
 			assert.Equal(t, forge.KindGitea, got.Detected.Kind)
 			assert.NotEmpty(t, got.Config.ClientID)
 			assert.False(t, got.Input.SecretRequired)
+			assert.Equal(t, []string{"read:repository", "write:repository"}, got.Config.Scopes)
 			assert.Equal(t, "https://"+tt.host+"/login/oauth/access_token", got.Config.Endpoint.TokenURL)
 		})
 	}

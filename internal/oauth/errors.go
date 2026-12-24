@@ -10,6 +10,17 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// AuthorizationError is a sign-in that the authorization server refused.
+//
+// Both fields hold text from the server.
+type AuthorizationError struct {
+	// Code is the OAuth error code, such as access_denied.
+	Code string
+
+	// Reason is the server's explanation, or empty when it gave none.
+	Reason string
+}
+
 var (
 	// ErrStateMismatch is returned when the callback state does not match
 	// the state sent to the authorization server.
@@ -49,12 +60,24 @@ var (
 	// errMissingCode is returned when the redirect has no authorization code.
 	errMissingCode = errors.New("authorization code is missing")
 
-	// errAuthorization is returned when the redirect carries an OAuth error.
-	errAuthorization = errors.New("authorization error")
-
 	// errEmptyState is returned when a nonce produces an empty state.
 	errEmptyState = errors.New("generated state is empty")
 )
+
+// Error returns the code and the reason.
+//
+// Both are quoted, so a server cannot add lines of its own to the message.
+//
+// Returns:
+//   - string: the refusal on one line.
+func (e *AuthorizationError) Error() string {
+	message := "authorization error: " + strconv.Quote(e.Code)
+	if e.Reason == "" {
+		return message
+	}
+
+	return message + ": " + strconv.Quote(e.Reason)
+}
 
 // quoteBody quotes the response body that err prints, so a server cannot add
 // lines of its own to the message.

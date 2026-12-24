@@ -157,13 +157,15 @@ The server's answer to `--device` could send you to a different server, so the h
 
 ### `authorization error: "server_error"`
 
-The server could not complete the sign-in. On Gitea and Forgejo, the address bar of the sign-in tab gives the reason after `error_description=`.
+The server could not complete the sign-in. The message gives the server's reason, if it sent one.
 
-If the reason is `a+grant+exists+with+different+scope`, you approved the application earlier with other scopes. Forgejo, and Gitea before 28.1, refuse a sign-in that asks for different ones. The scopes change when you edit `oauthScopes`, or when an update to this helper classifies the host as another family. Revoke the earlier approval:
+If the reason is `a grant exists with different scope`, you approved the application earlier with other scopes. Forgejo, and Gitea before 28.1, refuse a sign-in that asks for different ones. The scopes change when you edit `oauthScopes`, or when an update to this helper asks for others. Revoke the earlier approval. The message names the page:
 
 1. Open `https://<host>/user/settings/applications`.
 2. Under **Authorized OAuth2 Applications**, revoke the application.
 3. Run the command again and approve the sign-in.
+
+Revoking also ends the sign-ins on your other computers. The next command there fails, and the one after it opens a new sign-in. Update this helper on them first, because an older version asks for the old scopes and is refused.
 
 For any other reason, revoking the approval does not help. The cause is on the server, so check its log or ask its administrator.
 

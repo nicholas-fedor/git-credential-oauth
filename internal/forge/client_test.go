@@ -101,6 +101,62 @@ func TestDeviceAuthURL(t *testing.T) {
 	require.ErrorIs(t, err, errInsecureGitURL)
 }
 
+// TestRefusalHint checks only a refusal over changed scopes has a fix to name.
+//
+// The page is on the server that refused, so it follows the sign-in address,
+// including a path the forge is served under.
+func TestRefusalHint(t *testing.T) {
+	t.Parallel()
+
+	const changed = "a grant exists with different scope"
+
+	tests := map[string]struct {
+		authURL string
+		reason  string
+		want    string
+	}{
+		"changed scopes": {
+			authURL: "https://git.example.com:8443/login/oauth/authorize",
+			reason:  changed,
+			want:    "https://git.example.com:8443/user/settings/applications",
+		},
+		"under a path": {
+			authURL: "https://example.com/git/login/oauth/authorize",
+			reason:  changed,
+			want:    "https://example.com/git/user/settings/applications",
+		},
+		"another reason": {
+			authURL: "https://git.example.com/login/oauth/authorize",
+			reason:  "cannot create a grant",
+		},
+		"no reason": {
+			authURL: "https://git.example.com/login/oauth/authorize",
+		},
+		"another layout": {
+			authURL: "https://git.example.com/oauth/authorize",
+			reason:  changed,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			client := Client{Endpoint: oauth2.Endpoint{AuthURL: tt.authURL}}
+			got := client.RefusalHint(tt.reason)
+
+			if tt.want == "" {
+				assert.Empty(t, got)
+
+				return
+			}
+
+			assert.Equal(t,
+				"Revoke the earlier approval at "+tt.want+", then run the command again.", got)
+		})
+	}
+}
+
 // TestSameHost covers case and the default port.
 func TestSameHost(t *testing.T) {
 	t.Parallel()
@@ -171,18 +227,6 @@ func TestPublicClientIDForOnlyGiteaFamilies(t *testing.T) {
 	}
 }
 
-// TestMetadataScopesPerFamily pins the scopes requested from published
-// endpoints.
-func TestMetadataScopesPerFamily(t *testing.T) {
-	t.Parallel()
-
-	assert.Equal(t, []string{"read:repository", "write:repository"}, metadataScopes(KindForgejo))
-	assert.Equal(t, []string{"repo", "gist", "workflow"}, metadataScopes(KindGitHubEnterprise))
-	assert.Equal(t, []string{"read_repository", "write_repository"}, metadataScopes(KindGitLab))
-	assert.Nil(t, metadataScopes(KindGitea))
-	assert.Nil(t, metadataScopes(KindUnknown))
-}
-
 // TestCloneClientIsolatesScopes checks a copy cannot rewrite its source.
 func TestCloneClientIsolatesScopes(t *testing.T) {
 	t.Parallel()
@@ -197,18 +241,19 @@ func TestCloneClientIsolatesScopes(t *testing.T) {
 // TestNewClientShipsNoSecret checks the constructor cannot carry one.
 //
 // A secret may only come from the operator's Git config, so every client this
-// package builds starts without one, with PKCE on.
+// package builds starts without one, with PKCE on and the family's scopes.
 func TestNewClientShipsNoSecret(t *testing.T) {
 	t.Parallel()
 
-	scopes := []string{"repo"}
-	client := newClient("git.example.com", KindGitHub, "id", scopes, oauth2.Endpoint{}, true)
-	scopes[0] = "changed"
+	client := newClient("git.example.com", KindGitLab, oauth2.Endpoint{}, true)
 
 	assert.Empty(t, client.ClientSecret)
 	assert.True(t, client.PKCE)
 	assert.True(t, client.DeviceFlow)
-	assert.Equal(t, []string{"repo"}, client.Scopes, "the scope slice is copied")
+	assert.Equal(t, KindGitLab.profile().scopes, client.Scopes)
+
+	client.Scopes[0] = "changed"
+	assert.Equal(t, scopeReadRepository, KindGitLab.profile().scopes[0], "the scope slice is copied")
 }
 
 // TestFromMetadataReportsDeviceSupportFromTheDocument covers the device flag.

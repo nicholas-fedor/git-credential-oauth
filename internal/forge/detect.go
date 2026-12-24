@@ -41,9 +41,9 @@ func Detect(reg Registry, host, wwwAuth string) Detected {
 
 // detectKind applies the detection order and returns the forge kind.
 //
-// The registry comes first because github.com and gitea.com also match the
-// self-hosted github. and gitea. prefixes. A known realm wins over the prefix,
-// because the server states its family and the name is only a guess.
+// The registry comes first, so a realm cannot change a known host, and the
+// self-hosted github. prefix does not match github.com. A known realm wins over
+// the prefix, because the server states its family and the name is only a guess.
 //
 // Parameters:
 //   - reg: host registry. Nil is a miss.
@@ -57,14 +57,11 @@ func detectKind(reg Registry, host, realm string) Kind {
 		return kind
 	}
 
-	named, sent := prefixKind(host), realmKind(realm)
-
-	// Forgejo sends the Gitea realm, so a forgejo. name says more than the realm.
-	if sent == KindUnknown || (sent == KindGitea && named == KindForgejo) {
-		return named
+	if kind := realmKind(realm); kind != KindUnknown {
+		return kind
 	}
 
-	return sent
+	return prefixKind(host)
 }
 
 // registryKind returns the kind stored for host.

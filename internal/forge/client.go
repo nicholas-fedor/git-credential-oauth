@@ -38,6 +38,9 @@ const (
 	pathOAuthAuthorize = "/login/oauth/authorize"
 	// pathOAuthAccessToken is the Gitea and Forgejo token path.
 	pathOAuthAccessToken = "/login/oauth/access_token"
+	// pathGiteaApprovals is the Gitea and Forgejo page where a user revokes an
+	// application they approved.
+	pathGiteaApprovals = "/user/settings/applications"
 	// pathGitHubDevice is the GitHub Enterprise device-authorization path.
 	pathGitHubDevice = "/login/device/code"
 	// pathGitLabAuthorize is the GitLab authorization path.
@@ -55,6 +58,10 @@ const (
 	// default applications. It belongs to the instance rather than to anyone's
 	// account, so using it presents this helper as nothing but itself.
 	universalGiteaClientID = "a4792ccc-144e-407e-86c9-5e7d8d9c3269"
+
+	// reasonScopeChanged is the reason Gitea and Forgejo send when the user
+	// approved the application earlier with other scopes.
+	reasonScopeChanged = "a grant exists with different scope"
 
 	// schemeHTTPS is the only transport a remote may use. A cleartext scheme
 	// would carry the token in the open, which RFC 9700 section 2.6 forbids.
@@ -82,13 +89,33 @@ var (
 	errForeignEndpoint = errors.New("published endpoint is on another host")
 )
 
+// RefusalHint returns operator instructions when the server refuses a sign-in.
+//
+// Only a refusal over changed scopes has a fix to name. Forgejo, and Gitea
+// before 28.1, refuse other scopes until the user revokes the earlier approval.
+//
+// Parameters:
+//   - reason: explanation the server sent with the refusal.
+//
+// Returns:
+//   - hint: where to revoke the earlier approval, or empty for any other reason.
+func (c Client) RefusalHint(reason string) string {
+	root, found := strings.CutSuffix(c.Endpoint.AuthURL, pathOAuthAuthorize)
+	if !found || reason != reasonScopeChanged {
+		return ""
+	}
+
+	return "Revoke the earlier approval at " + root + pathGiteaApprovals +
+		", then run the command again."
+}
+
 // Derive builds an OAuth client for a self-hosted forge rooted at gitURL.
 //
-// The family decides the shape: a Gitea-layout family gets the Gitea paths,
-// colon scopes, and the application its server registers, while GitLab and
-// GitHub Enterprise get their own paths and no client ID. Non-self-hosted kinds
-// return an error. A malformed gitURL returns an error and does not exit the
-// process. Callers invoke this at lookup time.
+// The family decides the shape: a Gitea-layout family gets the Gitea paths and
+// the application its server registers, while GitLab and GitHub Enterprise get
+// their own paths and no client ID. Non-self-hosted kinds return an error. A
+// malformed gitURL returns an error and does not exit the process. Callers
+// invoke this at lookup time.
 //
 // Endpoints are the ones this family is known to use. A provider that
 // publishes RFC 8414 metadata may move them, so callers that can make a request
@@ -154,8 +181,6 @@ func FromMetadata(kind Kind, host string, meta Metadata) (Client, bool, error) {
 	client := newClient(
 		host,
 		kind,
-		publicClientIDFor(kind),
-		metadataScopes(kind),
 		endpoint,
 		meta.SupportsDeviceFlow(),
 	)
@@ -279,32 +304,11 @@ func publicClientIDFor(kind Kind) string {
 	return ""
 }
 
-// metadataScopes returns the scopes a family requests.
-//
-// Parameters:
-//   - kind: forge family.
-//
-// Returns:
-//   - []string: scopes for the family, nil where it takes none.
-func metadataScopes(kind Kind) []string {
-	switch kind {
-	case KindForgejo:
-		return forgejoScopes()
-	case KindGitHubEnterprise:
-		return githubScopes()
-	case KindGitLab:
-		return gitLabScopes()
-	default:
-		return nil
-	}
-}
-
 // deriveGiteaLayout builds a Gitea or Forgejo client.
 //
 // Both families share the Gitea endpoint paths and the application their
 // servers register for this helper, so a self-hosted instance works before an
-// operator registers anything. Forgejo asks for colon-separated scopes; plain
-// Gitea takes none. Neither supports the device grant.
+// operator registers anything. Neither supports the device grant.
 //
 // Parameters:
 //   - kind: Gitea or Forgejo.
@@ -320,17 +324,9 @@ func deriveGiteaLayout(kind Kind, host, gitURL string) (Client, error) {
 		return Client{}, err
 	}
 
-	var scopes []string
-
-	if kind == KindForgejo {
-		scopes = forgejoScopes()
-	}
-
 	return newClient(
 		host,
 		kind,
-		universalGiteaClientID,
-		scopes,
 		endpoint,
 		kind.SupportsDeviceFlow(),
 	), nil
@@ -352,7 +348,6 @@ func deriveGiteaLayout(kind Kind, host, gitURL string) (Client, error) {
 func deriveVendorLayout(kind Kind, host, gitURL string) (Client, error) {
 	var (
 		endpoint oauth2.Endpoint
-		scopes   []string
 		err      error
 	)
 
@@ -364,7 +359,6 @@ func deriveVendorLayout(kind Kind, host, gitURL string) (Client, error) {
 			pathGitHubDevice,
 			oauth2.AuthStyleAutoDetect,
 		)
-		scopes = githubScopes()
 	} else {
 		endpoint, err = endpointFor(
 			gitURL,
@@ -373,7 +367,6 @@ func deriveVendorLayout(kind Kind, host, gitURL string) (Client, error) {
 			pathGitLabDevice,
 			oauth2.AuthStyleAutoDetect,
 		)
-		scopes = gitLabScopes()
 	}
 
 	if err != nil {
@@ -381,7 +374,7 @@ func deriveVendorLayout(kind Kind, host, gitURL string) (Client, error) {
 	}
 
 	return newClient(
-		host, kind, "", scopes, endpoint, kind.SupportsDeviceFlow(),
+		host, kind, endpoint, kind.SupportsDeviceFlow(),
 	), nil
 }
 
@@ -564,13 +557,12 @@ func parseGitURL(gitURL string) (*url.URL, error) {
 //
 // PKCE is always enabled. The client secret is always empty: this program
 // carries no application secret, so one can only arrive from the operator's
-// Git config.
+// Git config. The family decides the scopes, and the client ID where its
+// servers register an application themselves.
 //
 // Parameters:
 //   - host: Git host, including a port when present.
 //   - kind: forge family.
-//   - clientID: OAuth client ID, empty when the operator has to supply one.
-//   - scopes: OAuth scopes.
 //   - endpoint: authorization and token URLs.
 //   - deviceFlow: whether the device grant is supported.
 //
@@ -579,17 +571,15 @@ func parseGitURL(gitURL string) (*url.URL, error) {
 func newClient(
 	host string,
 	kind Kind,
-	clientID string,
-	scopes []string,
 	endpoint oauth2.Endpoint,
 	deviceFlow bool,
 ) Client {
 	return Client{
 		Host:         host,
 		Kind:         kind,
-		ClientID:     clientID,
+		ClientID:     publicClientIDFor(kind),
 		ClientSecret: "",
-		Scopes:       slices.Clone(scopes),
+		Scopes:       slices.Clone(kind.profile().scopes),
 		Endpoint:     endpoint,
 		PKCE:         usePKCE,
 		DeviceFlow:   deviceFlow,

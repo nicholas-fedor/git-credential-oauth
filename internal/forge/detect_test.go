@@ -114,9 +114,8 @@ func TestDetectUsesRealmBeforePrefix(t *testing.T) {
 		{name: "gitea at a gitlab name", host: "gitlab.example.com", realm: "Gitea", want: KindGitea},
 		{name: "enterprise at a gitlab name", host: "gitlab.example.com", realm: "GitHub", want: KindGitHubEnterprise},
 		{name: "forgejo at a gitea name", host: "gitea.example.com", realm: "Forgejo", want: KindForgejo},
+		{name: "gitea at a forgejo name", host: "forgejo.example.com", realm: "Gitea", want: KindGitea},
 		{name: "gitlab at a forgejo name", host: "forgejo.example.com", realm: "GitLab", want: KindGitLab},
-
-		{name: "forgejo sends the gitea realm", host: "forgejo.example.com", realm: "Gitea", want: KindForgejo},
 		{name: "unknown realm leaves the prefix", host: "gitlab.example.com", realm: "SSO", want: KindGitLab},
 	}
 
@@ -211,29 +210,23 @@ func TestDeriveSelfHostedEndpoints(t *testing.T) {
 		name       string
 		authPath   string
 		tokenPath  string
-		wantScopes []string
 		kind       Kind
 		authStyle  oauth2.AuthStyle
 		deviceFlow bool
 	}{
 		{
-			name:       "gitea",
-			kind:       KindGitea,
-			authPath:   "/login/oauth/authorize",
-			tokenPath:  "/login/oauth/access_token",
-			authStyle:  oauth2.AuthStyleInParams,
-			wantScopes: nil,
+			name:      "gitea",
+			kind:      KindGitea,
+			authPath:  "/login/oauth/authorize",
+			tokenPath: "/login/oauth/access_token",
+			authStyle: oauth2.AuthStyleInParams,
 		},
 		{
-			name:      "forgejo uses colon scopes",
+			name:      "forgejo",
 			kind:      KindForgejo,
 			authPath:  "/login/oauth/authorize",
 			tokenPath: "/login/oauth/access_token",
 			authStyle: oauth2.AuthStyleInParams,
-			wantScopes: []string{
-				"read:repository",
-				"write:repository",
-			},
 		},
 		{
 			name:       "gitlab",
@@ -242,7 +235,6 @@ func TestDeriveSelfHostedEndpoints(t *testing.T) {
 			tokenPath:  "/oauth/token",
 			deviceFlow: true,
 			authStyle:  oauth2.AuthStyleAutoDetect,
-			wantScopes: []string{"read_repository", "write_repository"},
 		},
 		{
 			name:       "github enterprise",
@@ -251,7 +243,6 @@ func TestDeriveSelfHostedEndpoints(t *testing.T) {
 			tokenPath:  "/login/oauth/access_token",
 			deviceFlow: true,
 			authStyle:  oauth2.AuthStyleAutoDetect,
-			wantScopes: []string{"repo", "gist", "workflow"},
 		},
 	}
 
@@ -267,7 +258,7 @@ func TestDeriveSelfHostedEndpoints(t *testing.T) {
 			assert.Equal(t, gitURL+tt.tokenPath, client.Endpoint.TokenURL)
 			assert.Equal(t, tt.authStyle, client.Endpoint.AuthStyle)
 			assert.Equal(t, tt.deviceFlow, client.DeviceFlow)
-			assert.Equal(t, tt.wantScopes, client.Scopes)
+			assert.Equal(t, tt.kind.profile().scopes, client.Scopes)
 			assert.True(t, client.PKCE, "PKCE is mandatory for a public client")
 		})
 	}

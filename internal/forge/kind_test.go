@@ -19,6 +19,7 @@ import (
 // changes behavior fails this test instead of silently changing with it.
 type wantProfile struct {
 	loginHint      string
+	scopes         []string
 	kind           Kind
 	selfHosted     bool
 	registration   setupHint
@@ -70,12 +71,14 @@ func TestKindProfileFacts(t *testing.T) {
 		{
 			kind:         KindGitHub,
 			loginHint:    loginParamGitHub,
+			scopes:       []string{"repo", "gist", "workflow"},
 			registration: setupGitHub,
 			secret:       secretRequired,
 		},
 		{
 			kind:         KindGitHubEnterprise,
 			loginHint:    loginParamGitHub,
+			scopes:       []string{"repo", "gist", "workflow"},
 			registration: setupGitHubEnterprise,
 			selfHosted:   true,
 			device:       true,
@@ -83,12 +86,14 @@ func TestKindProfileFacts(t *testing.T) {
 		},
 		{
 			kind:         KindGitLab,
+			scopes:       []string{"read_repository", "write_repository"},
 			registration: setupGitLab,
 			selfHosted:   true,
 			device:       true,
 		},
 		{
 			kind:           KindGitea,
+			scopes:         []string{"read:repository", "write:repository"},
 			bearer:         true,
 			publicClientID: true,
 			giteaLayout:    true,
@@ -96,6 +101,7 @@ func TestKindProfileFacts(t *testing.T) {
 		},
 		{
 			kind:           KindForgejo,
+			scopes:         []string{"read:repository", "write:repository"},
 			bearer:         true,
 			publicClientID: true,
 			giteaLayout:    true,
@@ -103,12 +109,14 @@ func TestKindProfileFacts(t *testing.T) {
 		},
 		{
 			kind:         KindBitbucket,
+			scopes:       []string{"repository", "repository:write"},
 			registration: setupBitbucket,
 			bearer:       true,
 			secret:       secretRequired,
 		},
 		{
 			kind:         KindGoogleSource,
+			scopes:       []string{"https://www.googleapis.com/auth/gerritcodereview"},
 			loginHint:    loginParamGoogle,
 			registration: setupGoogle,
 			bearer:       true,
@@ -125,6 +133,7 @@ func TestKindProfileFacts(t *testing.T) {
 			profile := expected.kind.profile()
 
 			assert.Equal(t, expected.selfHosted, expected.kind.IsSelfHosted(), "self-hosted")
+			assert.Equal(t, expected.scopes, profile.scopes, "scopes")
 			assert.Equal(t, expected.registration, profile.setup, "setup guidance")
 			assert.Equal(t, expected.bearer, expected.kind.SupportsBearerToken(), "bearer")
 			assert.Equal(t, expected.publicClientID, expected.kind.UsesPublicClientID(), "public client ID")
@@ -227,22 +236,6 @@ func TestGiteaLayoutUsesParamsAuthStyle(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, oauth2.AuthStyleInParams, client.Endpoint.AuthStyle, "kind %s", kind)
 	}
-}
-
-// TestForgejoRequestsColonScopes checks the scope shape difference.
-//
-// Gitea takes no scope list here, while Forgejo needs its colon-separated
-// repository scopes or the token comes back without repository access.
-func TestForgejoRequestsColonScopes(t *testing.T) {
-	t.Parallel()
-
-	forgejo, err := Derive(KindForgejo, "https://git.example.com")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"read:repository", "write:repository"}, forgejo.Scopes)
-
-	gitea, err := Derive(KindGitea, "https://git.example.com")
-	require.NoError(t, err)
-	assert.Empty(t, gitea.Scopes)
 }
 
 // TestVendorFamiliesLeaveClientIDForTheOperator checks they cannot self-start.
