@@ -126,6 +126,8 @@ func TestAcquireWaitCanceled(t *testing.T) {
 	require.ErrorIs(t, <-errCh, context.Canceled)
 }
 
+// TestAcquireDeviceGrant checks the device grant, which needs no client secret
+// even where the browser grant does.
 func TestAcquireDeviceGrant(t *testing.T) {
 	t.Parallel()
 
@@ -137,9 +139,13 @@ func TestAcquireDeviceGrant(t *testing.T) {
 			Doer:     server.Client(),
 		}
 
-		token, err := acq.Acquire(t.Context(), oauthConfig(server), oauth.Input{
-			Device:     true,
-			DeviceFlow: true,
+		cfg := oauthConfig(server)
+		cfg.ClientSecret = ""
+
+		token, err := acq.Acquire(t.Context(), cfg, oauth.Input{
+			Device:         true,
+			DeviceFlow:     true,
+			SecretRequired: true,
 		})
 		require.NoError(t, err)
 		assert.Equal(t, "access-1", token.AccessToken)
@@ -243,6 +249,27 @@ func TestAcquireRefreshFailureFallsThrough(t *testing.T) {
 	assert.Equal(t, []string{"refresh failed"}, *warns)
 	assert.NotNil(t, script.grant("refresh_token"))
 	assert.NotNil(t, script.grant("authorization_code"))
+}
+
+// TestAcquireTriesRefreshBeforeRequiringTheSecret checks a saved refresh token is
+// sent even when the client has no secret.
+//
+// GitHub refreshes a token from the device grant without one.
+func TestAcquireTriesRefreshBeforeRequiringTheSecret(t *testing.T) {
+	t.Parallel()
+
+	script, server := newScriptServer(t, true)
+	acq := &oauth.ConfigAcquirer{Doer: server.Client()}
+
+	cfg := oauthConfig(server)
+	cfg.ClientSecret = ""
+
+	_, err := acq.Acquire(t.Context(), cfg, oauth.Input{
+		RefreshToken:   "stale-refresh",
+		SecretRequired: true,
+	})
+	require.ErrorIs(t, err, oauth.ErrMissingSecret)
+	assert.NotNil(t, script.grant("refresh_token"))
 }
 
 func TestAcquireNilLoggerRefreshFailure(t *testing.T) {

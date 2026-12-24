@@ -26,7 +26,7 @@ type wantProfile struct {
 	publicClientID bool
 	giteaLayout    bool
 	device         bool
-	secret         bool
+	secret         secretUse
 }
 
 // allKinds is the authoritative list of families.
@@ -71,7 +71,7 @@ func TestKindProfileFacts(t *testing.T) {
 			kind:         KindGitHub,
 			loginHint:    loginParamGitHub,
 			registration: setupGitHub,
-			secret:       true,
+			secret:       secretRequired,
 		},
 		{
 			kind:         KindGitHubEnterprise,
@@ -79,7 +79,7 @@ func TestKindProfileFacts(t *testing.T) {
 			registration: setupGitHubEnterprise,
 			selfHosted:   true,
 			device:       true,
-			secret:       true,
+			secret:       secretRequired,
 		},
 		{
 			kind:         KindGitLab,
@@ -104,14 +104,14 @@ func TestKindProfileFacts(t *testing.T) {
 		{
 			kind:         KindBitbucket,
 			registration: setupBitbucket,
-			secret:       true,
+			secret:       secretRequired,
 		},
 		{
 			kind:         KindGoogleSource,
 			loginHint:    loginParamGoogle,
 			registration: setupGoogle,
 			bearer:       true,
-			secret:       true,
+			secret:       secretOptional,
 		},
 	}
 
@@ -130,7 +130,8 @@ func TestKindProfileFacts(t *testing.T) {
 			assert.Equal(t, expected.giteaLayout, expected.kind.UsesGiteaLayout(), "gitea layout")
 			assert.Equal(t, expected.device, expected.kind.SupportsDeviceFlow(), "device grant")
 			assert.Equal(t, expected.loginHint, expected.kind.LoginHintParam(), "login hint")
-			assert.Equal(t, expected.secret, expected.kind.NeedsClientSecret(), "client secret")
+			assert.Equal(t, expected.secret, profile.secret, "client secret")
+			assert.Equal(t, expected.secret == secretRequired, expected.kind.NeedsClientSecret(), "needs the secret")
 		})
 	}
 }
@@ -331,8 +332,8 @@ func TestSetupHintNamesNoOtherProject(t *testing.T) {
 
 // TestSecretFamiliesNameTheSecretKey checks the key hint follows the profile.
 //
-// A family whose token endpoint expects the application's secret has to say
-// so, or a user sets the client ID alone and fails after the consent screen.
+// The hint names the secret even where the forge calls it optional, because the
+// application comes with one.
 func TestSecretFamiliesNameTheSecretKey(t *testing.T) {
 	t.Parallel()
 
@@ -344,7 +345,7 @@ func TestSecretFamiliesNameTheSecretKey(t *testing.T) {
 
 		assert.Contains(t, hint, "oauthClientId", "kind %s", kind)
 
-		if kind.NeedsClientSecret() {
+		if kind.profile().secret != secretNone {
 			assert.Contains(t, hint, "oauthClientSecret", "kind %s", kind)
 		} else {
 			assert.NotContains(t, hint, "oauthClientSecret", "kind %s", kind)

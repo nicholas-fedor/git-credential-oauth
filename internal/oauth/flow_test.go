@@ -320,6 +320,33 @@ func TestAcquireCodeClosesTheCallbackOnEveryPath(t *testing.T) {
 	}
 }
 
+// TestAcquireCodeNeedsARequiredSecret checks the grant stops before it looks for a
+// browser when the provider asks for a secret the client does not have.
+func TestAcquireCodeNeedsARequiredSecret(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		want     error
+		secret   string
+		required bool
+	}{
+		"required and missing": {required: true, want: ErrMissingSecret},
+		"required and set":     {secret: "secret", required: true, want: errNilBrowser},
+		"not required":         {want: errNilBrowser},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := (&ConfigAcquirer{}).acquireCode(
+				t.Context(), oauth2.Config{ClientSecret: tt.secret}, Input{SecretRequired: tt.required},
+			)
+			require.ErrorIs(t, err, tt.want)
+		})
+	}
+}
+
 // TestAcquireCodeStopsOnAStateFailure covers a broken nonce source.
 func TestAcquireCodeStopsOnAStateFailure(t *testing.T) {
 	t.Parallel()

@@ -15,9 +15,12 @@ type Kind int
 // family.
 type setupHint uint8
 
+// secretUse says what a family does with an application's client secret.
+type secretUse uint8
+
 // kindProfile holds what distinguishes one forge family from another.
 //
-// A false field is the default, so a family that behaves like the others needs
+// A zero field is the default, so a family that behaves like the others needs
 // no entry at all.
 type kindProfile struct {
 	// loginHint is the authorization-URL query key for a username hint.
@@ -34,9 +37,9 @@ type kindProfile struct {
 	// anything.
 	publicClientID bool
 
-	// secret marks families whose registered application comes with a client
-	// secret that the token endpoint expects on the browser grant.
-	secret bool
+	// secret says whether the family's application comes with a client secret, and
+	// whether the browser grant can do without it.
+	secret secretUse
 
 	// giteaLayout marks families that use the Gitea endpoint paths and the
 	// colon-separated scope names rather than GitLab's underscore form.
@@ -102,6 +105,19 @@ const (
 	setupGoogle
 )
 
+const (
+	// secretNone means a correctly registered application has no client secret.
+	secretNone secretUse = iota
+
+	// secretOptional means the application has a client secret, but the forge
+	// documents it as optional.
+	secretOptional
+
+	// secretRequired means the forge refuses the browser grant without the client
+	// secret.
+	secretRequired
+)
+
 // kindProfiles holds every fact that differs between forge families.
 //
 // Keeping these together is what makes adding a family a one-line change.
@@ -118,12 +134,12 @@ var kindProfiles = [kindCount]kindProfile{
 	KindGitHub: {
 		loginHint: loginParamGitHub,
 		setup:     setupGitHub,
-		secret:    true,
+		secret:    secretRequired,
 	},
 	KindGitHubEnterprise: {
 		loginHint:  loginParamGitHub,
 		setup:      setupGitHubEnterprise,
-		secret:     true,
+		secret:     secretRequired,
 		selfHosted: true,
 		device:     true,
 	},
@@ -146,13 +162,13 @@ var kindProfiles = [kindCount]kindProfile{
 	},
 	KindBitbucket: {
 		setup:  setupBitbucket,
-		secret: true,
+		secret: secretRequired,
 	},
 	KindGoogleSource: {
 		loginHint: loginParamGoogle,
 		setup:     setupGoogle,
 		bearer:    true,
-		secret:    true,
+		secret:    secretOptional,
 	},
 }
 
@@ -194,15 +210,15 @@ func (k Kind) LoginHintParam() string {
 	return k.profile().loginHint
 }
 
-// NeedsClientSecret reports whether the family's application has a client
-// secret that the browser grant must send.
+// NeedsClientSecret reports whether the forge refuses the browser grant without
+// the application's client secret.
 //
 // The device grant is not covered: GitHub accepts it with the client ID alone.
 //
 // Returns:
-//   - bool: true for GitHub, GitHub Enterprise, Bitbucket, and Google Source.
+//   - bool: true for GitHub, GitHub Enterprise, and Bitbucket.
 func (k Kind) NeedsClientSecret() bool {
-	return k.profile().secret
+	return k.profile().secret == secretRequired
 }
 
 // String returns the identifier name of the kind.

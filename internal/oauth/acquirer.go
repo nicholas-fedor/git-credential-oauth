@@ -40,6 +40,12 @@ type Input struct {
 	//
 	// The authorization-code grant always uses S256, regardless of this field.
 	PKCE bool
+
+	// SecretRequired reports that the provider refuses the authorization-code
+	// grant without a client secret.
+	//
+	// A client without one returns [ErrMissingSecret] before the browser opens.
+	SecretRequired bool
 }
 
 // Acquirer obtains an OAuth token for a configured client.

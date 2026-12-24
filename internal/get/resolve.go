@@ -52,6 +52,7 @@ type applied struct {
 // resolution is a pure OAuth client ready for acquisition or a config error.
 type resolution struct {
 	Config        oauth2.Config
+	GitURL        string
 	MarginRaw     string
 	Detected      forge.Detected
 	Input         oauth.Input
@@ -77,6 +78,23 @@ const (
 	// keyJoinCount is the key count that gets "and" between the two names.
 	keyJoinCount = 2
 )
+
+// missingConfig returns the error for a request that needs another key.
+//
+// The message also names each key that was set but not used.
+//
+// Parameters:
+//   - hint: operator guidance naming the key.
+//
+// Returns:
+//   - error: *MissingConfigError.
+func (r *resolution) missingConfig(hint string) error {
+	return &MissingConfigError{
+		Host:   r.Detected.Host,
+		GitURL: r.GitURL,
+		Hint:   hint + ignoredHint(r.Ignored),
+	}
+}
 
 // resolve builds an OAuth config without reading config or acquiring a token.
 //
@@ -116,14 +134,12 @@ func resolve(
 		return resolution{}, err
 	}
 
-	partial := newResolution(detected, client, overrides)
+	partial := newResolution(detected, client, gitURL, overrides)
 
 	if configIncomplete(client) {
-		return partial, &MissingConfigError{
-			Host:   req.Host,
-			GitURL: gitURL,
-			Hint:   missingConfigHint(detected, client, gitURL) + ignoredHint(overrides.Ignored),
-		}
+		err = partial.missingConfig(missingConfigHint(detected, client, gitURL))
+
+		return partial, err
 	}
 
 	partial.Config = oauthConfig(client, redirect)
@@ -164,6 +180,8 @@ func resolveClient(
 		return forge.Client{}, "", err
 	}
 
+	forgeTokenURL := client.Endpoint.TokenURL
+
 	if !registered {
 		client = discoverEndpoints(ctx, detected.Kind, host, client)
 	}
@@ -173,7 +191,15 @@ func resolveClient(
 		return forge.Client{}, "", err
 	}
 
-	return overridden.Client, overridden.RedirectURL, nil
+	client = overridden.Client
+
+	// The forge's rule covers its own token endpoint. A host that is only named
+	// like the forge can have another one, which may need no secret.
+	if !sameEndpoint(client.Endpoint.TokenURL, forgeTokenURL) {
+		client.SecretRequired = false
+	}
+
+	return client, overridden.RedirectURL, nil
 }
 
 // newResolution collects the findings resolve reports on every path.
@@ -184,6 +210,7 @@ func resolveClient(
 // Parameters:
 //   - detected: host classification.
 //   - client: resolved client.
+//   - gitURL: https URL of the Git remote root.
 //   - overrides: git config values already read for the URL.
 //
 // Returns:
@@ -191,6 +218,7 @@ func resolveClient(
 func newResolution(
 	detected forge.Detected,
 	client forge.Client,
+	gitURL string,
 	overrides configOverrides,
 ) resolution {
 	margin, marginUsable := parsedMargin(overrides)
@@ -199,6 +227,7 @@ func newResolution(
 		Detected:      detected,
 		Client:        client,
 		Config:        oauth2.Config{},
+		GitURL:        gitURL,
 		Input:         oauth.Input{},
 		MarginRaw:     overrides.ExpiryMargin,
 		Scopes:        slices.Clone(client.Scopes),
@@ -656,7 +685,7 @@ func oauthConfig(client forge.Client, redirectURL string) oauth2.Config {
 //   - req: git credential request. The refresh token and username are used.
 //   - detected: host classification. LoginHintParam names the auth URL
 //     parameter.
-//   - client: client whose device-flow and PKCE flags are copied.
+//   - client: client whose device-flow, PKCE, and secret flags are copied.
 //   - overrides: git config values. Only the device endpoint is used.
 //   - opts: device-flow option.
 //
@@ -676,6 +705,7 @@ func oauthInput(
 		DeviceFlow:           client.DeviceFlow,
 		DeviceHostConfigured: namedHost(overrides.DeviceAuthURL) != "",
 		PKCE:                 client.PKCE,
+		SecretRequired:       client.SecretRequired,
 	}
 }
 
@@ -696,6 +726,28 @@ func namedHost(ref string) string {
 	}
 
 	return parsed.Host
+}
+
+// sameEndpoint reports whether two URLs name one path on one server.
+//
+// Parameters:
+//   - first: absolute URL.
+//   - second: absolute URL.
+//
+// Returns:
+//   - bool: false when either URL cannot be parsed.
+func sameEndpoint(first, second string) bool {
+	one, err := url.Parse(first)
+	if err != nil {
+		return false
+	}
+
+	two, err := url.Parse(second)
+	if err != nil {
+		return false
+	}
+
+	return forge.SameHost(one.Host, two.Host) && one.Path == two.Path
 }
 
 // loginHint returns the option that preselects username on the sign-in page.

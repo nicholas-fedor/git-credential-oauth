@@ -306,11 +306,12 @@ func TestResolveCompletesABuiltInHostFromOverrides(t *testing.T) {
 	assert.Equal(t, "http://127.0.0.1:7171/cb", got.Config.RedirectURL)
 	assert.Equal(t, []string{"repo", "gist", "workflow"}, got.Config.Scopes)
 	assert.Equal(t, oauth.Input{
-		RefreshToken: "refresh",
-		AuthOptions:  []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("login", "octocat")},
-		Device:       true,
-		DeviceFlow:   true,
-		PKCE:         true,
+		RefreshToken:   "refresh",
+		AuthOptions:    []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("login", "octocat")},
+		Device:         true,
+		DeviceFlow:     true,
+		PKCE:           true,
+		SecretRequired: true,
 	}, got.Input)
 	assert.Equal(t, DefaultExpiryMargin, got.Margin)
 }
@@ -376,6 +377,64 @@ func TestResolveMarksAConfiguredDeviceHost(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, got.Input.DeviceFlow)
 			assert.Equal(t, tt.want, got.Input.DeviceHostConfigured)
+		})
+	}
+}
+
+// TestResolveMarksARequiredSecret checks the forge's rule about the client secret
+// applies only at the forge's own token endpoint.
+//
+// A GitLab server at a github. host is taken for GitHub Enterprise, and works
+// without a secret once its own endpoints are set.
+func TestResolveMarksARequiredSecret(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		host     string
+		tokenURL string
+		want     bool
+	}{
+		"same path": {
+			host:     "github.com",
+			tokenURL: "/login/oauth/access_token",
+			want:     true,
+		},
+		"same endpoint in full": {
+			host:     "github.com",
+			tokenURL: "https://GitHub.com:443/login/oauth/access_token",
+			want:     true,
+		},
+		"another path": {
+			host:     "github.example.invalid",
+			tokenURL: "/oauth/token",
+			want:     false,
+		},
+		"another server": {
+			host:     "github.com",
+			tokenURL: "https://sso.example.com/login/oauth/access_token",
+			want:     false,
+		},
+		"no such rule": {
+			host:     "gitlab.com",
+			tokenURL: "/oauth/token",
+			want:     false,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := resolve(canceledContext(t), forge.New(), "https://"+tt.host, credential.Request{
+				Host: tt.host,
+			}, Options{}, configOverrides{
+				ClientID:      "id",
+				ClientIDFound: true,
+				TokenURL:      tt.tokenURL,
+				TokenURLFound: true,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got.Input.SecretRequired)
 		})
 	}
 }
