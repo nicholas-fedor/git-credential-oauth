@@ -525,7 +525,7 @@ func TestNoteWarningsReportsBothFindings(t *testing.T) {
 	svc := Service{Deps: Deps{Log: log}}
 
 	svc.noteWarnings(t.Context(), &resolution{
-		Detected:      forge.Detected{Kind: forge.KindForgejo},
+		Detected:      forge.Detected{Kind: forge.KindGitea},
 		Scopes:        []string{"read_repository", "read:repository"},
 		MarginRaw:     "soon",
 		MarginInvalid: true,

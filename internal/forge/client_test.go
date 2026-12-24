@@ -54,53 +54,6 @@ func TestHostFromGitURL(t *testing.T) {
 	require.ErrorIs(t, err, errInsecureGitURL)
 }
 
-// TestAppendPathJoinsOnce checks a trailing slash on the root is not doubled.
-func TestAppendPathJoinsOnce(t *testing.T) {
-	t.Parallel()
-
-	for _, root := range []string{"https://git.example.com", "https://git.example.com/", "https://git.example.com//"} {
-		got, err := appendPath(root, "/oauth/token")
-		require.NoError(t, err)
-		assert.Equal(t, "https://git.example.com/oauth/token", got, "root %q", root)
-	}
-
-	_, err := appendPath("http://git.example.com", "/oauth/token")
-	require.ErrorIs(t, err, errInsecureGitURL)
-}
-
-// TestEndpointForLeavesTheDeviceURLEmptyWithoutAPath covers families without
-// the device grant.
-func TestEndpointForLeavesTheDeviceURLEmptyWithoutAPath(t *testing.T) {
-	t.Parallel()
-
-	endpoint, err := endpointFor("https://git.example.com", "/a", "/t", "", oauth2.AuthStyleInParams)
-	require.NoError(t, err)
-
-	assert.Equal(t, "https://git.example.com/a", endpoint.AuthURL)
-	assert.Equal(t, "https://git.example.com/t", endpoint.TokenURL)
-	assert.Empty(t, endpoint.DeviceAuthURL)
-	assert.Equal(t, oauth2.AuthStyleInParams, endpoint.AuthStyle)
-
-	_, err = endpointFor("http://git.example.com", "/a", "/t", "/d", oauth2.AuthStyleInParams)
-	require.ErrorIs(t, err, errInsecureGitURL)
-}
-
-// TestDeviceAuthURL covers the optional device path.
-func TestDeviceAuthURL(t *testing.T) {
-	t.Parallel()
-
-	got, err := deviceAuthURL("https://git.example.com", "")
-	require.NoError(t, err)
-	assert.Empty(t, got)
-
-	got, err = deviceAuthURL("https://git.example.com", "/device")
-	require.NoError(t, err)
-	assert.Equal(t, "https://git.example.com/device", got)
-
-	_, err = deviceAuthURL("http://git.example.com", "/device")
-	require.ErrorIs(t, err, errInsecureGitURL)
-}
-
 // TestRefusalHint checks only a refusal over changed scopes has a fix to name.
 //
 // The page is on the server that refused, so it follows the host and path of the
@@ -210,51 +163,21 @@ func TestPublishedEndpointRejectsUnusableURLs(t *testing.T) {
 		DeviceAuthorizationEndpoint: "https://git.example.com/device",
 	}
 
-	endpoint, err := publishedEndpoint(KindGitLab, "git.example.com", base)
+	endpoint, err := publishedEndpoint("git.example.com", base)
 	require.NoError(t, err)
 	assert.Equal(t, base.DeviceAuthorizationEndpoint, endpoint.DeviceAuthURL)
 
 	unparseable := base
 	unparseable.TokenEndpoint = "https://git.example.com/%zz"
 
-	_, err = publishedEndpoint(KindGitLab, "git.example.com", unparseable)
+	_, err = publishedEndpoint("git.example.com", unparseable)
 	require.ErrorIs(t, err, errParseGitURL)
 
 	relative := base
 	relative.AuthorizationEndpoint = "/authorize"
 
-	_, err = publishedEndpoint(KindGitLab, "git.example.com", relative)
+	_, err = publishedEndpoint("git.example.com", relative)
 	require.ErrorIs(t, err, errMalformedGitURL, "a relative endpoint has no host")
-}
-
-// TestAuthStyleFor sends Gitea-layout credentials in the request body.
-func TestAuthStyleFor(t *testing.T) {
-	t.Parallel()
-
-	for _, kind := range []Kind{KindGitea, KindForgejo} {
-		assert.Equal(t, oauth2.AuthStyleInParams, authStyleFor(kind), "kind %s", kind)
-	}
-
-	for _, kind := range []Kind{KindGitHub, KindGitHubEnterprise, KindGitLab, KindBitbucket, KindUnknown} {
-		assert.Equal(t, oauth2.AuthStyleAutoDetect, authStyleFor(kind), "kind %s", kind)
-	}
-}
-
-// TestPublicClientIDForOnlyGiteaFamilies checks no other family gains an ID.
-//
-// The shared ID exists only on servers that register it. Sending it anywhere
-// else would present an application the forge has never heard of.
-func TestPublicClientIDForOnlyGiteaFamilies(t *testing.T) {
-	t.Parallel()
-
-	for kind := KindUnknown; int(kind) < kindCount; kind++ {
-		want := ""
-		if kind == KindGitea || kind == KindForgejo {
-			want = universalGiteaClientID
-		}
-
-		assert.Equal(t, want, publicClientIDFor(kind), "kind %s", kind)
-	}
 }
 
 // TestCloneClientIsolatesScopes checks a copy cannot rewrite its source.
@@ -275,18 +198,18 @@ func TestCloneClientIsolatesScopes(t *testing.T) {
 func TestNewClientShipsNoSecret(t *testing.T) {
 	t.Parallel()
 
-	client := newClient("git.example.com", KindGitLab, oauth2.Endpoint{}, true)
+	client := newClient("git.example.com", KindGitLab, oauth2.Endpoint{})
 
 	assert.Empty(t, client.ClientSecret)
 	assert.True(t, client.PKCE)
-	assert.True(t, client.DeviceFlow)
 	assert.Equal(t, KindGitLab.profile().scopes, client.Scopes)
 
 	client.Scopes[0] = "changed"
 	assert.Equal(t, scopeReadRepository, KindGitLab.profile().scopes[0], "the scope slice is copied")
 }
 
-// TestFromMetadataReportsDeviceSupportFromTheDocument covers the device flag.
+// TestFromMetadataReportsDeviceSupportFromTheDocument covers the device
+// endpoint.
 func TestFromMetadataReportsDeviceSupportFromTheDocument(t *testing.T) {
 	t.Parallel()
 
@@ -299,12 +222,12 @@ func TestFromMetadataReportsDeviceSupportFromTheDocument(t *testing.T) {
 	client, found, err := FromMetadata(KindGitea, "git.example.com", meta)
 	require.NoError(t, err)
 	require.True(t, found)
-	assert.False(t, client.DeviceFlow)
+	assert.Empty(t, client.Endpoint.DeviceAuthURL)
 	assert.Equal(t, oauth2.AuthStyleInParams, client.Endpoint.AuthStyle)
 
 	meta.DeviceAuthorizationEndpoint = "https://git.example.com/device"
 
 	client, _, err = FromMetadata(KindGitea, "git.example.com", meta)
 	require.NoError(t, err)
-	assert.True(t, client.DeviceFlow)
+	assert.Equal(t, meta.DeviceAuthorizationEndpoint, client.Endpoint.DeviceAuthURL)
 }

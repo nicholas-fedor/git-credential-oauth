@@ -100,10 +100,8 @@ func prefixKind(host string) Kind {
 	switch {
 	case strings.HasPrefix(host, prefixGitLab):
 		return KindGitLab
-	case strings.HasPrefix(host, prefixGitea):
+	case strings.HasPrefix(host, prefixGitea), strings.HasPrefix(host, prefixForgejo):
 		return KindGitea
-	case strings.HasPrefix(host, prefixForgejo):
-		return KindForgejo
 	case strings.HasPrefix(host, prefixGitHub):
 		return KindGitHubEnterprise
 	default:
@@ -125,10 +123,8 @@ func realmKind(realm string) Kind {
 	switch realm {
 	case realmGitLab:
 		return KindGitLab
-	case realmGitea:
+	case realmGitea, realmForgejo:
 		return KindGitea
-	case realmForgejo:
-		return KindForgejo
 	case realmGitHub:
 		return KindGitHubEnterprise
 	default:

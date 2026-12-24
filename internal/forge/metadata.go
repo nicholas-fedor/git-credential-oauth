@@ -145,18 +145,6 @@ func Discover(
 	return parseMetadata(resp.Body, host)
 }
 
-// SupportsDeviceFlow reports whether the document offers the device grant.
-//
-// RFC 9700 section 2.5 prefers the grant a provider advertises over one the
-// client assumes, so this is how a self-hosted provider that moved its device
-// endpoint is discovered.
-//
-// Returns:
-//   - bool: true when the document names a device authorization endpoint.
-func (m Metadata) SupportsDeviceFlow() bool {
-	return m.DeviceAuthorizationEndpoint != ""
-}
-
 // SupportsPKCES256 reports whether the provider accepts an S256 challenge.
 //
 // RFC 7636 section 4.4 has the client verify this. A provider that lists only

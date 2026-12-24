@@ -135,7 +135,7 @@ func FuzzParseMetadata(f *testing.F) {
 func FuzzDerive(f *testing.F) {
 	f.Add(int(KindGitLab), "https://gitlab.example.com")
 	f.Add(int(KindGitea), "https://git.example.com:8443/")
-	f.Add(int(KindForgejo), "https://user@git.example.com")
+	f.Add(int(KindGitea), "https://user@git.example.com")
 	f.Add(int(KindGitHubEnterprise), "https://github.example.com/path?query=1#fragment")
 	f.Add(int(KindGitLab), "http://gitlab.example.com")
 	f.Add(int(KindGitLab), "https://[::1]:443")

@@ -65,11 +65,6 @@ type resolution struct {
 }
 
 const (
-	// usernamePlaceholderOAuth2 is the forge placeholder username. Forwarding
-	// it as a login hint would send the placeholder to the provider in place of
-	// the operator.s real account.
-	usernamePlaceholderOAuth2 = "oauth2"
-
 	// scopeReadRepository is a GitLab-shaped scope name.
 	scopeReadRepository = "read_repository"
 
@@ -289,7 +284,7 @@ func lookupOrDerive(
 	gitURL string,
 ) (forge.Client, bool, error) {
 	client, registered := reg.Lookup(host)
-	if registered || !reg.SelfHosted(detected.Kind) {
+	if registered || !detected.Kind.IsSelfHosted() {
 		return client, registered, nil
 	}
 
@@ -396,7 +391,7 @@ func applyOverrides(
 //   - overrides: auth, token, and device URL overrides.
 //
 // Returns:
-//   - forge.Client: client with updated endpoint URLs and device grant.
+//   - forge.Client: client with updated endpoint URLs.
 //   - error: a configured URL could not be resolved.
 func applyEndpointOverrides(
 	client forge.Client,
@@ -430,7 +425,6 @@ func applyEndpointOverrides(
 		}
 
 		updated.Endpoint.DeviceAuthURL = resolved
-		updated.DeviceFlow = resolved != ""
 	}
 
 	return updated, nil
@@ -699,9 +693,8 @@ func oauthConfig(client forge.Client, redirectURL string) oauth2.Config {
 //
 // Parameters:
 //   - req: git credential request. The refresh token and username are used.
-//   - detected: host classification. LoginHintParam names the auth URL
-//     parameter.
-//   - client: client whose device-flow, PKCE, and secret flags are copied.
+//   - detected: host classification, which decides the login hint.
+//   - client: client whose PKCE and secret flags are copied.
 //   - overrides: git config values. Only the device endpoint is used.
 //   - opts: device-flow option.
 //
@@ -716,9 +709,8 @@ func oauthInput(
 ) oauth.Input {
 	return oauth.Input{
 		RefreshToken:         req.OAuthRefreshToken,
-		AuthOptions:          loginHint(req.Username, detected.LoginHintParam()),
+		AuthOptions:          loginHint(req.Username, detected.Kind),
 		Device:               opts.Device,
-		DeviceFlow:           client.DeviceFlow,
 		DeviceHostConfigured: namedHost(overrides.DeviceAuthURL) != "",
 		PKCE:                 client.PKCE,
 		SecretRequired:       client.SecretRequired,
@@ -768,17 +760,19 @@ func sameEndpoint(first, second string) bool {
 
 // loginHint returns the option that preselects username on the sign-in page.
 //
-// There is no hint for an empty username, the oauth2 username, or a forge
-// without a parameter for it.
+// There is no hint for an empty username or a forge without a parameter for it.
+// There is none for the forge's default username either, because that is a
+// placeholder and not the user's account.
 //
 // Parameters:
 //   - username: git credential username.
-//   - param: authorization URL parameter name, such as login.
+//   - kind: forge family.
 //
 // Returns:
 //   - []oauth2.AuthCodeOption: one option, or nil when there is no hint.
-func loginHint(username, param string) []oauth2.AuthCodeOption {
-	if username == "" || username == usernamePlaceholderOAuth2 || param == "" {
+func loginHint(username string, kind forge.Kind) []oauth2.AuthCodeOption {
+	param := kind.LoginHintParam()
+	if username == "" || username == kind.DefaultUsername() || param == "" {
 		return nil
 	}
 
@@ -794,7 +788,7 @@ func loginHint(username, param string) []oauth2.AuthCodeOption {
 // Returns:
 //   - []string: scopes that contain read_repository or write_repository.
 func offendingScopes(kind forge.Kind, scopes []string) []string {
-	if !giteaFamily(kind) {
+	if kind != forge.KindGitea {
 		return nil
 	}
 
@@ -807,20 +801,6 @@ func offendingScopes(kind forge.Kind, scopes []string) []string {
 	}
 
 	return matched
-}
-
-// giteaFamily reports whether kind uses Gitea-style scope names.
-//
-// The scope shape is a property of the forge family rather than of this
-// package, so the answer comes from the family profile.
-//
-// Parameters:
-//   - kind: forge family.
-//
-// Returns:
-//   - bool: true for Gitea and Forgejo.
-func giteaFamily(kind forge.Kind) bool {
-	return kind.UsesGiteaLayout()
 }
 
 // gitlabShaped reports whether scope contains a GitLab repository scope name.

@@ -37,7 +37,7 @@ func TestAcquireDeviceRefusesAnUnsupportedForge(t *testing.T) {
 	prompter := &countingPrompter{}
 	acq := &ConfigAcquirer{Prompter: prompter}
 
-	_, err := acq.acquireDevice(t.Context(), oauth2.Config{}, Input{Device: true, DeviceFlow: false})
+	_, err := acq.acquireDevice(t.Context(), oauth2.Config{}, Input{Device: true})
 	require.ErrorIs(t, err, ErrDeviceUnsupported)
 	assert.Zero(t, prompter.calls)
 }
@@ -46,7 +46,9 @@ func TestAcquireDeviceRefusesAnUnsupportedForge(t *testing.T) {
 func TestAcquireDeviceNeedsAPrompter(t *testing.T) {
 	t.Parallel()
 
-	_, err := (&ConfigAcquirer{}).acquireDevice(t.Context(), oauth2.Config{}, Input{DeviceFlow: true})
+	_, err := (&ConfigAcquirer{}).acquireDevice(t.Context(), oauth2.Config{
+		Endpoint: oauth2.Endpoint{DeviceAuthURL: "https://git.example.com/device/code"},
+	}, Input{})
 	require.ErrorIs(t, err, errNilPrompter)
 }
 
@@ -65,7 +67,7 @@ func TestAcquireDeviceReportsADeviceAuthFailure(t *testing.T) {
 	acq := &ConfigAcquirer{Prompter: prompter, Doer: server.Client()}
 	cfg := oauth2.Config{ClientID: "id", Endpoint: oauth2.Endpoint{DeviceAuthURL: server.URL}}
 
-	_, err := acq.acquireDevice(t.Context(), cfg, Input{DeviceFlow: true})
+	_, err := acq.acquireDevice(t.Context(), cfg, Input{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "device auth")
 	assert.Zero(t, prompter.calls, "the user is not prompted for a code that was never issued")
@@ -88,7 +90,7 @@ func TestAcquireDeviceStopsWhenThePromptFails(t *testing.T) {
 		DeviceAuthURL: "https://git.example.com/device/code",
 	}}
 
-	_, err := acq.acquireDevice(t.Context(), cfg, Input{DeviceFlow: true})
+	_, err := acq.acquireDevice(t.Context(), cfg, Input{})
 	require.ErrorIs(t, err, errStub)
 	assert.Equal(t, 1, prompter.calls)
 }
@@ -110,7 +112,7 @@ func TestAcquireDeviceRefusesAnUntrustedResponse(t *testing.T) {
 		DeviceAuthURL: "https://git.example.com/device/code",
 	}}
 
-	_, err := acq.acquireDevice(t.Context(), cfg, Input{DeviceFlow: true})
+	_, err := acq.acquireDevice(t.Context(), cfg, Input{})
 	require.ErrorIs(t, err, ErrUntrustedDevice)
 	assert.Zero(t, prompter.calls)
 }
@@ -138,7 +140,7 @@ func TestAcquireDeviceRefusesARedirectToAnotherHost(t *testing.T) {
 		DeviceAuthURL: "https://sso.example.com/device/code",
 	}}
 
-	_, err := acq.acquireDevice(t.Context(), cfg, Input{DeviceFlow: true, DeviceHostConfigured: true})
+	_, err := acq.acquireDevice(t.Context(), cfg, Input{DeviceHostConfigured: true})
 	require.ErrorContains(t, err, `redirect refused: "other.example.com" is not "sso.example.com"`)
 	assert.Zero(t, prompter.calls)
 }

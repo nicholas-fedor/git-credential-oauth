@@ -59,9 +59,8 @@ const (
 // missing.
 //
 // The hint always mentions the oauthClientId key for the remote URL. Kinds
-// whose application comes with a secret also mention oauthClientSecret. Kinds
-// that ship a client ID without endpoint URLs also mention oauthAuthURL and
-// oauthTokenURL.
+// whose application comes with a secret also mention oauthClientSecret. Gitea
+// also mentions oauthAuthURL and oauthTokenURL.
 //
 // Parameters:
 //   - gitURL: Git remote URL used as the credential section, such as
@@ -71,33 +70,6 @@ const (
 //   - hint: sentence listing the Git config keys to set.
 func (d Detected) ConfigKeyHint(gitURL string) string {
 	return "Set " + d.configKeys(gitURL) + "."
-}
-
-// DefaultUsername returns the Git username to emit when the caller omitted one.
-//
-// Parameters:
-//   - d: detected host. Only Host is consulted.
-//
-// Returns:
-//   - username: x-token-auth for bitbucket.org, otherwise oauth2.
-func (d Detected) DefaultUsername() string {
-	if d.Host == hostBitbucket {
-		return usernameTokenAuth
-	}
-
-	return usernameCredentialOAuth2
-}
-
-// LoginHintParam returns the authorization-URL query key for a username hint.
-//
-// Parameters:
-//   - d: detected host. Only Kind is consulted.
-//
-// Returns:
-//   - param: login for GitHub and GitHub Enterprise, login_hint for Google
-//     Source, otherwise an empty string.
-func (d Detected) LoginHintParam() string {
-	return d.Kind.LoginHintParam()
 }
 
 // SetupHint returns operator instructions when the host has no OAuth
@@ -132,7 +104,7 @@ func (d Detected) configKeys(gitURL string) string {
 	case d.Kind.profile().secret != secretNone:
 		return "Git config keys " + clientKey +
 			" and " + credentialKey(gitURL, keyOAuthClientSecret)
-	case d.Kind.UsesPublicClientID():
+	case d.Kind.profile().clientID != "":
 		return "Git config keys " + clientKey +
 			", " + credentialKey(gitURL, keyOAuthAuthURL) +
 			", and " + credentialKey(gitURL, keyOAuthTokenURL)

@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Registry looks up OAuth clients and reports which kinds are self-hosted.
+// Registry looks up OAuth clients by host.
 type Registry interface {
 	// Lookup returns the client registered for host.
 	//
@@ -19,16 +19,6 @@ type Registry interface {
 	//   - client: registered client, or the zero client when missing.
 	//   - ok: true when host is registered.
 	Lookup(host string) (Client, bool)
-
-	// SelfHosted reports whether kind can be deployed off the vendor cloud.
-	//
-	// Parameters:
-	//   - kind: forge kind to classify.
-	//
-	// Returns:
-	//   - self-hosted: true only for GitLab, GitHub Enterprise, Gitea, and
-	//     Forgejo.
-	SelfHosted(kind Kind) bool
 }
 
 // Table is an immutable host-to-client registry.
@@ -44,21 +34,10 @@ var _ Registry = (*Table)(nil)
 
 // New returns the built-in public-host registry.
 //
-// Endpoint URLs are derived here, not in init. A malformed built-in URL
-// returns an empty table instead of exiting the process.
-//
 // Returns:
 //   - table: registry of every built-in host, including gist.github.com.
 func New() *Table {
-	clients, err := builtinClients()
-	if err != nil {
-		return &Table{
-			byHost: map[string]Client{},
-			hosts:  []string{},
-		}
-	}
-
-	return tableFrom(clients)
+	return tableFrom(builtinClients())
 }
 
 // Hosts returns a stable sorted copy of the registered host names.
@@ -106,17 +85,6 @@ func (t *Table) Lookup(host string) (Client, bool) {
 	}
 
 	return cloneClient(client), true
-}
-
-// SelfHosted reports whether kind can be deployed off the vendor cloud.
-//
-// Parameters:
-//   - kind: forge kind to classify.
-//
-// Returns:
-//   - self-hosted: true only for GitLab, GitHub Enterprise, Gitea, and Forgejo.
-func (t *Table) SelfHosted(kind Kind) bool {
-	return kind.IsSelfHosted()
 }
 
 // With returns a copy of the table with entries added or replaced.
@@ -179,10 +147,8 @@ func (t *Table) clone() *Table {
 
 // tableFrom indexes clients by host and sorts the host list.
 //
-// A repeated host keeps the first client.
-//
 // Parameters:
-//   - clients: built-in or replacement clients.
+//   - clients: built-in clients, one for each host.
 //
 // Returns:
 //   - *Table: host-indexed table with a sorted host list.
@@ -192,10 +158,6 @@ func tableFrom(clients []Client) *Table {
 		hosts:  make([]string, 0, len(clients)),
 	}
 	for _, client := range clients {
-		if _, exists := table.byHost[client.Host]; exists {
-			continue
-		}
-
 		table.byHost[client.Host] = client
 		table.hosts = append(table.hosts, client.Host)
 	}

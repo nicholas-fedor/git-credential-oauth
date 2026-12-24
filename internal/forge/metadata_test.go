@@ -75,7 +75,6 @@ func TestDiscoverReadsAPublishedDocument(t *testing.T) {
 	assert.Equal(t, "https://"+host+"/oauth/authorize", meta.AuthorizationEndpoint)
 	assert.Equal(t, "https://"+host+"/oauth/token", meta.TokenEndpoint)
 	assert.Equal(t, "https://"+host+"/oauth/device", meta.DeviceAuthorizationEndpoint)
-	assert.True(t, meta.SupportsDeviceFlow(), "device endpoint advertised")
 	assert.True(t, meta.SupportsPKCES256(), "S256 advertised")
 }
 
@@ -279,16 +278,6 @@ func TestSupportsPKCES256RejectsPlainOnly(t *testing.T) {
 	assert.True(t, Metadata{
 		CodeChallengeMethodsSupported: []string{"plain", "S256"},
 	}.SupportsPKCES256())
-}
-
-// TestSupportsDeviceFlowOnlyWhenAdvertised covers the device endpoint check.
-func TestSupportsDeviceFlowOnlyWhenAdvertised(t *testing.T) {
-	t.Parallel()
-
-	assert.False(t, Metadata{}.SupportsDeviceFlow())
-	assert.True(t, Metadata{
-		DeviceAuthorizationEndpoint: "https://example.com/device",
-	}.SupportsDeviceFlow())
 }
 
 // TestFromMetadataUsesPublishedEndpoints is the point of the feature.

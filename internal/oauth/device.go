@@ -35,8 +35,9 @@ const (
 //
 // Parameters:
 //   - ctx: cancellation and deadline.
-//   - cfg: OAuth client configuration.
-//   - in: grant selection. DeviceFlow false returns ErrDeviceUnsupported.
+//   - cfg: OAuth client configuration. An empty device URL returns
+//     ErrDeviceUnsupported.
+//   - in: whether the user named the device endpoint's server.
 //
 // Returns:
 //   - Token: access token from the device grant.
@@ -47,7 +48,7 @@ func (a *ConfigAcquirer) acquireDevice(
 	cfg oauth2.Config,
 	in Input,
 ) (Token, error) {
-	if !in.DeviceFlow {
+	if cfg.Endpoint.DeviceAuthURL == "" {
 		return Token{}, ErrDeviceUnsupported
 	}
 

@@ -23,12 +23,9 @@ type Input struct {
 	AuthOptions []oauth2.AuthCodeOption
 
 	// Device requests the device authorization grant.
-	Device bool
-
-	// DeviceFlow reports that the provider supports device authorization.
 	//
-	// Device without DeviceFlow returns [ErrDeviceUnsupported].
-	DeviceFlow bool
+	// An endpoint without a device URL returns [ErrDeviceUnsupported].
+	Device bool
 
 	// DeviceHostConfigured reports that the user named the device endpoint's
 	// server.

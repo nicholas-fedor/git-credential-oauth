@@ -373,7 +373,6 @@ func hostRegistry(t *testing.T, byHost map[string]forge.Client) *mockForge.MockR
 
 		return client, found
 	})
-	reg.EXPECT().SelfHosted(mock.Anything).Return(false).Maybe()
 
 	return reg
 }
@@ -418,8 +417,7 @@ func completeClient(host string, kind forge.Kind) forge.Client {
 			TokenURL:      "https://" + host + "/token",
 			AuthStyle:     oauth2.AuthStyleInParams,
 		},
-		PKCE:       true,
-		DeviceFlow: false,
+		PKCE: true,
 	}
 }
 

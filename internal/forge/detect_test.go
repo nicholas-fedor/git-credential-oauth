@@ -14,9 +14,8 @@ import (
 
 // TestDetectUsesRegistryBeforePrefix checks the detection order.
 //
-// github.com and gitea.com both match a self-hosted subdomain prefix, so a
-// registry hit has to be consulted first or the public hosts would be
-// misclassified as GitHub Enterprise and Gitea.
+// github.com matches the prefix of a self-hosted server, so a registry hit has to
+// be consulted first or it would be misclassified as GitHub Enterprise.
 func TestDetectUsesRegistryBeforePrefix(t *testing.T) {
 	t.Parallel()
 
@@ -28,8 +27,8 @@ func TestDetectUsesRegistryBeforePrefix(t *testing.T) {
 		want Kind
 	}{
 		{name: "github.com is not enterprise", host: "github.com", want: KindGitHub},
-		{name: "gitea.com is not self-hosted", host: "gitea.com", want: KindGitea},
-		{name: "codeberg.org is forgejo", host: "codeberg.org", want: KindForgejo},
+		{name: "gitea.com is gitea", host: "gitea.com", want: KindGitea},
+		{name: "codeberg.org is gitea", host: "codeberg.org", want: KindGitea},
 		{name: "gitlab.com is gitlab", host: "gitlab.com", want: KindGitLab},
 		{name: "bitbucket.org is bitbucket", host: "bitbucket.org", want: KindBitbucket},
 		{
@@ -68,7 +67,7 @@ func TestDetectPrefixesSelfHosted(t *testing.T) {
 	}{
 		{name: "gitlab prefix", host: "gitlab.example.com", want: KindGitLab},
 		{name: "gitea prefix", host: "gitea.example.com", want: KindGitea},
-		{name: "forgejo prefix", host: "forgejo.example.com", want: KindForgejo},
+		{name: "forgejo prefix", host: "forgejo.example.com", want: KindGitea},
 		{name: "github prefix is enterprise", host: "github.acme.io", want: KindGitHubEnterprise},
 		{name: "unknown host", host: "git.example.org", want: KindUnknown},
 		{name: "empty host", host: "", want: KindUnknown},
@@ -105,7 +104,7 @@ func TestDetectUsesRealmBeforePrefix(t *testing.T) {
 
 		{name: "gitlab realm", host: "git.example.com", realm: "GitLab", want: KindGitLab},
 		{name: "gitea realm", host: "git.example.com", realm: "Gitea", want: KindGitea},
-		{name: "forgejo realm", host: "git.example.com", realm: "Forgejo", want: KindForgejo},
+		{name: "forgejo realm", host: "git.example.com", realm: "Forgejo", want: KindGitea},
 		{name: "github realm is enterprise", host: "git.example.com", realm: "GitHub", want: KindGitHubEnterprise},
 		{name: "NotGitLab is not GitLab", host: "git.example.com", realm: "NotGitLab", want: KindUnknown},
 
@@ -113,7 +112,7 @@ func TestDetectUsesRealmBeforePrefix(t *testing.T) {
 		{name: "gitlab at a github name", host: "github.example.com", realm: "GitLab", want: KindGitLab},
 		{name: "gitea at a gitlab name", host: "gitlab.example.com", realm: "Gitea", want: KindGitea},
 		{name: "enterprise at a gitlab name", host: "gitlab.example.com", realm: "GitHub", want: KindGitHubEnterprise},
-		{name: "forgejo at a gitea name", host: "gitea.example.com", realm: "Forgejo", want: KindForgejo},
+		{name: "forgejo at a gitea name", host: "gitea.example.com", realm: "Forgejo", want: KindGitea},
 		{name: "gitea at a forgejo name", host: "forgejo.example.com", realm: "Gitea", want: KindGitea},
 		{name: "gitlab at a forgejo name", host: "forgejo.example.com", realm: "GitLab", want: KindGitLab},
 		{name: "unknown realm leaves the prefix", host: "gitlab.example.com", realm: "SSO", want: KindGitLab},
@@ -152,7 +151,7 @@ func TestDetectIgnoresCaseAndTheDefaultPort(t *testing.T) {
 
 	bitbucket := Detect(New(), "BitBucket.org:443", "")
 	assert.Equal(t, Detected{Kind: KindBitbucket, Host: "bitbucket.org"}, bitbucket)
-	assert.Equal(t, usernameTokenAuth, bitbucket.DefaultUsername())
+	assert.Equal(t, usernameTokenAuth, bitbucket.Kind.DefaultUsername())
 
 	assert.Equal(
 		t,
@@ -200,49 +199,46 @@ func TestDeriveRejectsHostedKinds(t *testing.T) {
 	}
 }
 
-// TestDeriveSelfHostedEndpoints covers every self-hosted family.
-func TestDeriveSelfHostedEndpoints(t *testing.T) {
+// TestDeriveSelfHosted pins the client of every self-hosted family.
+//
+// Only Gitea gets a client ID, because its servers register an application for
+// this helper. An operator has to register one on the others.
+func TestDeriveSelfHosted(t *testing.T) {
 	t.Parallel()
 
-	const gitURL = "https://git.example.com"
-
 	tests := []struct {
-		name       string
-		authPath   string
-		tokenPath  string
-		kind       Kind
-		authStyle  oauth2.AuthStyle
-		deviceFlow bool
+		name     string
+		clientID string
+		endpoint oauth2.Endpoint
+		kind     Kind
 	}{
 		{
-			name:      "gitea",
-			kind:      KindGitea,
-			authPath:  "/login/oauth/authorize",
-			tokenPath: "/login/oauth/access_token",
-			authStyle: oauth2.AuthStyleInParams,
+			name:     "gitea",
+			kind:     KindGitea,
+			clientID: universalGiteaClientID,
+			endpoint: oauth2.Endpoint{
+				AuthURL:   "https://git.example.com/login/oauth/authorize",
+				TokenURL:  "https://git.example.com/login/oauth/access_token",
+				AuthStyle: oauth2.AuthStyleInParams,
+			},
 		},
 		{
-			name:      "forgejo",
-			kind:      KindForgejo,
-			authPath:  "/login/oauth/authorize",
-			tokenPath: "/login/oauth/access_token",
-			authStyle: oauth2.AuthStyleInParams,
+			name: "gitlab",
+			kind: KindGitLab,
+			endpoint: oauth2.Endpoint{
+				AuthURL:       "https://git.example.com/oauth/authorize",
+				DeviceAuthURL: "https://git.example.com/oauth/authorize_device",
+				TokenURL:      "https://git.example.com/oauth/token",
+			},
 		},
 		{
-			name:       "gitlab",
-			kind:       KindGitLab,
-			authPath:   "/oauth/authorize",
-			tokenPath:  "/oauth/token",
-			deviceFlow: true,
-			authStyle:  oauth2.AuthStyleAutoDetect,
-		},
-		{
-			name:       "github enterprise",
-			kind:       KindGitHubEnterprise,
-			authPath:   "/login/oauth/authorize",
-			tokenPath:  "/login/oauth/access_token",
-			deviceFlow: true,
-			authStyle:  oauth2.AuthStyleAutoDetect,
+			name: "github enterprise",
+			kind: KindGitHubEnterprise,
+			endpoint: oauth2.Endpoint{
+				AuthURL:       "https://git.example.com/login/oauth/authorize",
+				DeviceAuthURL: "https://git.example.com/login/device/code",
+				TokenURL:      "https://git.example.com/login/oauth/access_token",
+			},
 		},
 	}
 
@@ -250,39 +246,16 @@ func TestDeriveSelfHostedEndpoints(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			client, err := Derive(tt.kind, gitURL)
+			client, err := Derive(tt.kind, "https://git.example.com")
 			require.NoError(t, err)
 
 			assert.Equal(t, "git.example.com", client.Host)
-			assert.Equal(t, gitURL+tt.authPath, client.Endpoint.AuthURL)
-			assert.Equal(t, gitURL+tt.tokenPath, client.Endpoint.TokenURL)
-			assert.Equal(t, tt.authStyle, client.Endpoint.AuthStyle)
-			assert.Equal(t, tt.deviceFlow, client.DeviceFlow)
+			assert.Equal(t, tt.endpoint, client.Endpoint)
+			assert.Equal(t, tt.clientID, client.ClientID)
+			assert.Empty(t, client.ClientSecret, "this program carries no secret")
 			assert.Equal(t, tt.kind.profile().scopes, client.Scopes)
 			assert.True(t, client.PKCE, "PKCE is mandatory for a public client")
 		})
-	}
-}
-
-// TestDeriveDeviceURLOnlyWhenSupported checks the device endpoint is set only
-// where the grant works.
-func TestDeriveDeviceURLOnlyWhenSupported(t *testing.T) {
-	t.Parallel()
-
-	const gitURL = "https://git.example.com"
-
-	gitlab, err := Derive(KindGitLab, gitURL)
-	require.NoError(t, err)
-	assert.Equal(t, gitURL+"/oauth/authorize_device", gitlab.Endpoint.DeviceAuthURL)
-
-	enterprise, err := Derive(KindGitHubEnterprise, gitURL)
-	require.NoError(t, err)
-	assert.Equal(t, gitURL+"/login/device/code", enterprise.Endpoint.DeviceAuthURL)
-
-	for _, kind := range []Kind{KindGitea, KindForgejo} {
-		client, deriveErr := Derive(kind, gitURL)
-		require.NoError(t, deriveErr)
-		assert.Empty(t, client.Endpoint.DeviceAuthURL, "%s has no device grant", kind)
 	}
 }
 
@@ -303,6 +276,7 @@ func TestDeriveRejectsMalformedURL(t *testing.T) {
 		{name: "no host", gitURL: "https://"},
 		{name: "relative", gitURL: "/repo.git"},
 		{name: "scp-like", gitURL: "git@example.com:repo.git"},
+		{name: "cleartext", gitURL: "http://git.example.com"},
 	}
 
 	for _, tt := range tests {
@@ -319,11 +293,13 @@ func TestDeriveRejectsMalformedURL(t *testing.T) {
 func TestDeriveTrimsTrailingSlash(t *testing.T) {
 	t.Parallel()
 
-	client, err := Derive(KindGitea, "https://git.example.com/")
-	require.NoError(t, err)
+	for _, gitURL := range []string{"https://git.example.com/", "https://git.example.com//"} {
+		client, err := Derive(KindGitea, gitURL)
+		require.NoError(t, err)
 
-	assert.NotContains(t, client.Endpoint.AuthURL, "//login", "path is joined once")
-	assert.Equal(t, "git.example.com", client.Host)
+		assert.Equal(t, "https://git.example.com/login/oauth/authorize", client.Endpoint.AuthURL, "git URL %q", gitURL)
+		assert.Equal(t, "git.example.com", client.Host, "git URL %q", gitURL)
+	}
 }
 
 // TestDeriveKeepsPortInHost checks a non-default port is preserved.
@@ -334,32 +310,4 @@ func TestDeriveKeepsPortInHost(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "git.example.com:8443", client.Host)
-}
-
-// TestDeriveUsesSharedGiteaClientID checks self-hosted Gitea and Forgejo use
-// the application their own server registers, so an instance works before an
-// operator registers anything.
-func TestDeriveUsesSharedGiteaClientID(t *testing.T) {
-	t.Parallel()
-
-	gitea, err := Derive(KindGitea, "https://git.example.com")
-	require.NoError(t, err)
-
-	forgejo, err := Derive(KindForgejo, "https://git.example.com")
-	require.NoError(t, err)
-
-	assert.Equal(t, universalGiteaClientID, gitea.ClientID)
-	assert.Equal(t, universalGiteaClientID, forgejo.ClientID)
-	assert.Empty(t, gitea.ClientSecret, "a public client has no secret")
-}
-
-// TestDeriveSelfHostedNeedsNoClientID checks the operator is not blocked.
-func TestDeriveSelfHostedNeedsNoClientID(t *testing.T) {
-	t.Parallel()
-
-	for _, kind := range []Kind{KindGitLab, KindGitHubEnterprise} {
-		client, err := Derive(kind, "https://git.example.com")
-		require.NoError(t, err)
-		assert.Empty(t, client.ClientID, "%s has no built-in application", kind)
-	}
 }
