@@ -391,6 +391,12 @@ already_installed() {
 	pkg_installed "$kind"
 }
 
+# warn_replace tells the user to look at the helper list before running
+# `configure` by hand, for the cases where this script has not seen the list.
+warn_replace() {
+	info "check first: 'configure' replaces every helper listed by 'git config --global --includes --get-all credential.helper'"
+}
+
 # configure_git wires the helper into git when that cannot destroy anything.
 #
 # `configure` replaces the whole credential.helper list rather than appending,
@@ -409,12 +415,14 @@ configure_git() {
 	if [ "$updating" -eq 1 ]; then
 		info "this was an update, so the git config was left alone"
 		info "next: run '${BINARY} configure' if git does not use it yet"
+		warn_replace
 		return 0
 	fi
 
 	if [ "$(id -u)" -eq 0 ]; then
 		info "running as root, so the git config was left alone"
 		info "next: run '${BINARY} configure' as your normal user"
+		warn_replace
 		return 0
 	fi
 
@@ -438,6 +446,7 @@ configure_git() {
 	*)
 		info "the git config could not be read, so it was left alone"
 		info "next: fix it, then run '${BINARY} configure' to finish setup"
+		warn_replace
 		return 0
 		;;
 	esac
