@@ -24,12 +24,14 @@ sh /tmp/gc-oauth-install.sh
 
 On Linux it installs a native package when it is running as root or can use `sudo`, and otherwise extracts the release archive. On macOS it always extracts the archive. It refuses to run on Windows.
 
-After installing, it runs `git-credential-oauth configure`, except in three cases:
+After installing, it runs `git-credential-oauth configure`, except in these cases:
 
 | Situation | Why it skips | What to do |
 | --- | --- | --- |
+| The program was already installed | An update must not change which helpers Git uses | Run `configure` yourself if Git does not use the helper yet |
 | A `credential.helper` is already set for your user | `configure` replaces the list, and silently discarding an existing setup would be worse than making you decide | Run `git-credential-oauth configure` yourself after checking `git config --get-all credential.helper` |
 | `git` is not on your `PATH` | There is nothing to configure | Install Git, then run `configure` |
+| Git cannot read your global config, or `GIT_CONFIG` is set | The script cannot tell whether you already have helpers | Fix the config or unset `GIT_CONFIG`, then run `configure` |
 | The script is running as `root` | It would configure root's global Git config instead of yours | Run `configure` as your normal user |
 
 ### Environment variables

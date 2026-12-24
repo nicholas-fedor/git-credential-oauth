@@ -116,21 +116,31 @@ func TestReaderIgnoresGitConfigVariable(t *testing.T) {
 	require.False(t, found)
 }
 
-// TestRunnerIgnoresGitConfigVariable checks Run edits the user's own config file
-// while GIT_CONFIG names another one.
+// TestRunnerRefusesGitConfigVariable checks Run edits nothing while GIT_CONFIG is
+// set.
 //
-// Git config refuses --global when it sees that variable.
-func TestRunnerIgnoresGitConfigVariable(t *testing.T) {
-	runner := git.New(isolatedGit(t, ""))
+// An install script that cannot read the helper list because of the variable goes
+// on to replace the list, so the edit has to fail.
+func TestRunnerRefusesGitConfigVariable(t *testing.T) {
+	runner := git.New(isolatedGit(t, exampleConfig()))
 
-	t.Setenv("GIT_CONFIG", filepath.Join(t.TempDir(), "other"))
+	tests := map[string]string{
+		"set":   filepath.Join(t.TempDir(), "other"),
+		"empty": "",
+	}
 
-	err := runner.Run(t.Context(), "config", "--global", git.OAuthClientID, exampleID)
-	require.NoError(t, err)
+	for name, value := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("GIT_CONFIG", value)
 
-	value, _, err := runner.Get(t.Context(), git.OAuthClientID, exampleHost)
-	require.NoError(t, err)
-	require.Equal(t, exampleID, value)
+			err := runner.Run(t.Context(), "config", "--global", git.OAuthClientSecret, "changed")
+			require.ErrorIs(t, err, git.ErrConfigVariable)
+
+			_, found, err := runner.Get(t.Context(), git.OAuthClientSecret, exampleHost)
+			require.NoError(t, err)
+			require.False(t, found)
+		})
+	}
 }
 
 func TestRunnerUnsetMissingKey(t *testing.T) {

@@ -334,8 +334,6 @@ install_archive() {
 	if ! prefix_on_path; then
 		info "add ${PREFIX} to PATH so ${BINARY} is discoverable"
 	fi
-
-	configure_git "${PREFIX}/${BINARY}"
 }
 
 pkg_installed() {
@@ -396,14 +394,23 @@ already_installed() {
 # configure_git wires the helper into git when that cannot destroy anything.
 #
 # `configure` replaces the whole credential.helper list rather than appending,
-# so it is only automatic where there is no list to replace and the script is
-# not already running as root. Running as root would configure root's global
-# gitconfig, which the invoking user never reads.
+# so it is only automatic on a first install where there is no list to replace
+# and the script is not already running as root. An update must not change which
+# helpers git asks. Running as root would configure root's global gitconfig,
+# which the invoking user never reads.
 #
 # Parameters:
 #   - binary: absolute path to the installed binary.
+#   - updating: 1 when the program was already installed, otherwise 0.
 configure_git() {
 	binary=$1
+	updating=$2
+
+	if [ "$updating" -eq 1 ]; then
+		info "this was an update, so the git config was left alone"
+		info "next: run '${BINARY} configure' if git does not use it yet"
+		return 0
+	fi
 
 	if [ "$(id -u)" -eq 0 ]; then
 		info "running as root, so the git config was left alone"
@@ -416,11 +423,8 @@ configure_git() {
 		return 0
 	fi
 
-	# git config refuses --global while GIT_CONFIG is set.
-	unset GIT_CONFIG
-
 	config_status=0
-	git config --global --get-all credential.helper >/dev/null || config_status=$?
+	git config --global --includes --get-all credential.helper >/dev/null || config_status=$?
 
 	case "$config_status" in
 	0)
@@ -478,9 +482,9 @@ Usage: install.sh [install|update|uninstall]
   update             Same as install
   uninstall          Remove the native package and/or the archive binary
 
-After installing, 'git-credential-oauth configure' runs automatically. It is
-skipped when that would overwrite an existing credential.helper list, or when
-the script is run as root.
+After a first install, 'git-credential-oauth configure' runs automatically. It
+is skipped when that would overwrite an existing credential.helper list, or when
+the script is run as root. An update leaves the git config alone.
 
 Environment:
   VERSION  Release tag (v1.2.0 or 1.2.0). Default: latest.
@@ -495,7 +499,9 @@ do_install() {
 	tag=$(resolve_version)
 	ver=${tag#v}
 
+	updating=0
 	if already_installed; then
+		updating=1
 		info "updating ${BINARY} to ${tag} for ${os}/${arch}"
 	else
 		info "installing ${BINARY} ${tag} for ${os}/${arch}"
@@ -526,7 +532,7 @@ do_install() {
 				info "installing native package ${pkg}"
 				if install_package "$kind" "${workdir}/${pkg}"; then
 					info "installed ${BINARY} via ${kind} package"
-					configure_git "${BINARY}"
+					configure_git "${BINARY}" "$updating"
 					return 0
 				fi
 				info "package install failed; falling back to archive"
@@ -543,6 +549,7 @@ do_install() {
 	fi
 
 	install_archive "$os" "$arch" "$ver" "$workdir"
+	configure_git "${PREFIX}/${BINARY}" "$updating"
 }
 
 main() {

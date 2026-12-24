@@ -22,10 +22,10 @@ git-credential-oauth version
 
 ## 2. Configure Git
 
-The install script runs this step for you unless `credential.helper` was already set, `git` was not on your `PATH`, or it ran as root. Otherwise, check what you have first, because `configure` **replaces** the helper list:
+On a first install, the script usually runs this step for you. [Installation](/installation/#what-it-does) lists the cases where it does not. If you run it yourself, check what you have first, because `configure` **replaces** the helper list:
 
 ```bash
-git config --global --get-all credential.helper
+git config --global --includes --get-all credential.helper
 git-credential-oauth configure
 ```
 

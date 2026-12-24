@@ -55,7 +55,7 @@ On Linux or macOS:
 curl -sSfL https://raw.githubusercontent.com/nicholas-fedor/git-credential-oauth/main/scripts/install.sh | sh
 ```
 
-The script verifies the release's checksum, and its Sigstore signature when `cosign` is installed. On Linux it installs a native package when it can use `sudo`, and otherwise puts the binary in `$HOME/go/bin`. It then configures Git, unless a `credential.helper` is already set or it is running as root.
+The script verifies the release's checksum, and its Sigstore signature when `cosign` is installed. On Linux it installs a native package when it can use `sudo`, and otherwise puts the binary in `$HOME/go/bin`. On a first install it then configures Git, unless a `credential.helper` is already set or it is running as root.
 
 ### Native packages
 
@@ -114,7 +114,7 @@ See [Installation](https://git-credential-oauth.nickfedor.com/installation/) for
 ## Configure Git
 
 ```bash
-git config --global --get-all credential.helper   # see what you have first
+git config --global --includes --get-all credential.helper   # see what you have first
 git-credential-oauth configure
 ```
 

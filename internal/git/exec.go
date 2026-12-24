@@ -12,6 +12,9 @@ import (
 	"strings"
 )
 
+// envConfig names the variable that makes git config use another file.
+const envConfig = "GIT_CONFIG"
+
 // command builds a git process that has not been started.
 //
 // The caller attaches output streams before starting the process.
@@ -36,7 +39,7 @@ func command(ctx context.Context, gitPath string, args []string) *exec.Cmd {
 		name, _, _ := strings.Cut(variable, "=")
 
 		// Windows ignores the case of a variable name.
-		return strings.EqualFold(name, "GIT_CONFIG")
+		return strings.EqualFold(name, envConfig)
 	})
 
 	return cmd

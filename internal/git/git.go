@@ -6,6 +6,7 @@ package git
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 )
 
@@ -104,13 +105,23 @@ func (g *Git) GetScoped(
 // is reported as an [Error] like any other failure, and the caller decides
 // whether to ignore it.
 //
+// Git is not started while GIT_CONFIG is set, even to an empty value. An install
+// script cannot see the user's helper list then, so an edit that succeeded would
+// replace it.
+//
 // Parameters:
 //   - ctx: cancellation context for the git process.
 //   - args: git arguments, excluding the binary path.
 //
 // Returns:
-//   - error: *Error when git does not start or exits non-zero, or nil.
+//   - error: [ErrConfigVariable] while GIT_CONFIG is set, *Error when git does not
+//     start or exits non-zero, or nil.
 func (g *Git) Run(ctx context.Context, args ...string) error {
+	_, set := os.LookupEnv(envConfig)
+	if set {
+		return ErrConfigVariable
+	}
+
 	_, err := invoke(ctx, g.gitPath, args)
 
 	return err
