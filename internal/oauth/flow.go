@@ -242,8 +242,8 @@ func openCodeBrowser(
 //
 // Returns:
 //   - string: authorization code.
-//   - error: wait failure, state mismatch, issuer mismatch, provider error, or a
-//     missing code.
+//   - error: wait failure, state mismatch, issuer mismatch, missing code, or an
+//     *AuthorizationError when the server refused the sign-in.
 func waitCodeQuery(
 	ctx context.Context,
 	callback Callback,
@@ -264,9 +264,11 @@ func waitCodeQuery(
 		return "", err
 	}
 
-	authErr := query.Get("error")
-	if authErr != "" {
-		return "", fmt.Errorf("%w: %q", errAuthorization, authErr)
+	if authErr := query.Get("error"); authErr != "" {
+		return "", &AuthorizationError{
+			Code:   authErr,
+			Reason: query.Get("error_description"),
+		}
 	}
 
 	code := query.Get("code")

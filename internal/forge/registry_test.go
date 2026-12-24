@@ -189,7 +189,7 @@ func TestLookupSharesOneGoogleSourceClient(t *testing.T) {
 		assert.Equal(t, canonicalHost(host), client.Host)
 		assert.Equal(t, KindGoogleSource, client.Kind)
 		assert.Equal(t, endpoints.Google, client.Endpoint)
-		assert.Equal(t, googleScopes(), client.Scopes)
+		assert.Equal(t, KindGoogleSource.profile().scopes, client.Scopes)
 	}
 
 	_, ok := tableFrom(nil).Lookup("android.googlesource.com")

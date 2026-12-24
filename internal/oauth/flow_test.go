@@ -146,11 +146,6 @@ func TestWaitCodeQuery(t *testing.T) {
 			wantErr:  ErrStateMismatch,
 		},
 		{
-			name:     "the forge reports an error",
-			callback: &stubCallback{query: url.Values{"state": {"s"}, "error": {"access_denied"}}},
-			wantErr:  errAuthorization,
-		},
-		{
 			name:     "no code",
 			callback: &stubCallback{query: url.Values{"state": {"s"}}},
 			wantErr:  errMissingCode,
@@ -240,16 +235,55 @@ func TestWaitCodeQueryChecksStateBeforeTheError(t *testing.T) {
 	require.ErrorIs(t, err, ErrStateMismatch)
 }
 
-// TestWaitCodeQueryQuotesTheError checks a server cannot add lines to the
-// message.
-func TestWaitCodeQueryQuotesTheError(t *testing.T) {
+// TestWaitCodeQueryReportsTheServersReason checks the message for a refused
+// sign-in.
+//
+// The text comes from the server, so it must not add lines to the message.
+func TestWaitCodeQueryReportsTheServersReason(t *testing.T) {
 	t.Parallel()
 
-	callback := &stubCallback{query: url.Values{"state": {"s"}, "error": {"denied\nSign in again."}}}
+	tests := map[string]struct {
+		query url.Values
+		want  string
+	}{
+		"code only": {
+			query: url.Values{"error": {"access_denied"}},
+			want:  `authorization error: "access_denied"`,
+		},
+		"code and reason": {
+			query: url.Values{
+				"error":             {"server_error"},
+				"error_description": {"a grant exists with different scope"},
+			},
+			want: `authorization error: "server_error": "a grant exists with different scope"`,
+		},
+		"line breaks": {
+			query: url.Values{
+				"error":             {"denied\nSign in again."},
+				"error_description": {"no\r\nRun this."},
+			},
+			want: `authorization error: "denied\nSign in again.": "no\r\nRun this."`,
+		},
+	}
 
-	_, err := waitCodeQuery(t.Context(), callback, "s", "https://git.example.com/authorize")
-	require.ErrorIs(t, err, errAuthorization)
-	assert.NotContains(t, err.Error(), "\n")
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			tt.query.Set("state", "s")
+
+			code, err := waitCodeQuery(
+				t.Context(), &stubCallback{query: tt.query}, "s", "https://git.example.com/authorize",
+			)
+			require.EqualError(t, err, tt.want)
+
+			refused, matched := errors.AsType[*AuthorizationError](err)
+			require.True(t, matched)
+			assert.Equal(t, tt.query.Get("error"), refused.Code)
+			assert.Equal(t, tt.query.Get("error_description"), refused.Reason)
+			assert.Empty(t, code)
+		})
+	}
 }
 
 // TestStartCodeCallback covers the start failures.

@@ -58,9 +58,9 @@ const (
 	scopeReadRepository = "read_repository"
 	// scopeWriteRepository is the GitLab write-repository scope.
 	scopeWriteRepository = "write_repository"
-	// scopeReadRepoColon is the Forgejo read-repository scope.
+	// scopeReadRepoColon is the Gitea and Forgejo read-repository scope.
 	scopeReadRepoColon = "read:repository"
-	// scopeWriteRepoColon is the Forgejo write-repository scope.
+	// scopeWriteRepoColon is the Gitea and Forgejo write-repository scope.
 	scopeWriteRepoColon = "write:repository"
 	// scopeBitbucketRepo is the Bitbucket repository scope.
 	scopeBitbucketRepo = "repository"
@@ -114,29 +114,9 @@ func bitbucketClient() Client {
 	return newClient(
 		hostBitbucket,
 		KindBitbucket,
-		"",
-		bitbucketScopes(),
 		endpoints.Bitbucket,
 		false,
 	)
-}
-
-// bitbucketScopes returns a fresh Bitbucket scope slice.
-//
-// Returns:
-//   - []string: repository and repository:write.
-func bitbucketScopes() []string {
-	return []string{scopeBitbucketRepo, scopeBitbucketWrite}
-}
-
-// forgejoScopes returns a fresh Forgejo scope slice.
-//
-// Forgejo uses colon scopes, not GitLab's read_repository form.
-//
-// Returns:
-//   - []string: read:repository and write:repository.
-func forgejoScopes() []string {
-	return []string{scopeReadRepoColon, scopeWriteRepoColon}
 }
 
 // gitLabClients returns public and vendor GitLab clients.
@@ -184,30 +164,21 @@ func gitLabEndpoint(host string) (oauth2.Endpoint, error) {
 	return endpoint, nil
 }
 
-// gitLabScopes returns a fresh GitLab scope slice.
-//
-// Returns:
-//   - []string: read_repository and write_repository.
-func gitLabScopes() []string {
-	return []string{scopeReadRepository, scopeWriteRepository}
-}
-
 // giteaClients returns gitea.com and codeberg.org.
 //
-// Both are registry entries so their apex names are not mistaken for
-// self-hosted instances. gitea.com keeps an empty scope list. codeberg.org uses
-// Forgejo colon scopes. Both use the application their own server registers.
+// Each client is the one a self-hosted server gets. An entry recognizes the host
+// when Git passes no realm, and saves the request for published metadata.
 //
 // Returns:
 //   - []Client: public Gitea and Forgejo clients.
 //   - error: an endpoint URL could not be built.
 func giteaClients() ([]Client, error) {
-	gitea, err := newGiteaComClient()
+	gitea, err := Derive(KindGitea, schemeHTTPS+"://"+hostGitea)
 	if err != nil {
 		return nil, err
 	}
 
-	codeberg, err := newCodebergClient()
+	codeberg, err := Derive(KindForgejo, schemeHTTPS+"://"+hostCodeberg)
 	if err != nil {
 		return nil, err
 	}
@@ -224,14 +195,6 @@ func githubClients() []Client {
 		newGitHubClient(hostGitHub),
 		newGitHubClient(hostGistGitHub),
 	}
-}
-
-// githubScopes returns a fresh GitHub scope slice.
-//
-// Returns:
-//   - []string: repo, gist, and workflow.
-func githubScopes() []string {
-	return []string{scopeRepo, scopeGist, scopeWorkflow}
 }
 
 // gitlabHosts lists the public GitLab hosts recognized by name.
@@ -263,41 +226,9 @@ func googleClient() Client {
 	return newClient(
 		hostGoogleSource,
 		KindGoogleSource,
-		"",
-		googleScopes(),
 		endpoints.Google,
 		false,
 	)
-}
-
-// googleScopes returns a fresh Google Source scope slice.
-//
-// Returns:
-//   - []string: the Gerrit code-review scope.
-func googleScopes() []string {
-	return []string{scopeGerrit}
-}
-
-// newCodebergClient returns the Forgejo client for codeberg.org.
-//
-// Returns:
-//   - Client: codeberg.org client with colon scopes and the application
-//     Forgejo registers itself.
-//   - error: the endpoint URL could not be built.
-func newCodebergClient() (Client, error) {
-	endpoint, err := giteaStyleEndpoint("https://" + hostCodeberg)
-	if err != nil {
-		return Client{}, err
-	}
-
-	return newClient(
-		hostCodeberg,
-		KindForgejo,
-		universalGiteaClientID,
-		forgejoScopes(),
-		endpoint,
-		false,
-	), nil
 }
 
 // newGitHubClient returns a public GitHub client for host.
@@ -316,8 +247,6 @@ func newGitHubClient(host string) Client {
 	return newClient(
 		host,
 		KindGitHub,
-		"",
-		githubScopes(),
 		endpoints.GitHub,
 		true,
 	)
@@ -340,33 +269,8 @@ func newGitLabClient(host string) (Client, error) {
 	return newClient(
 		host,
 		KindGitLab,
-		"",
-		gitLabScopes(),
 		endpoint,
 		true,
-	), nil
-}
-
-// newGiteaComClient returns the public Gitea client.
-//
-// Scopes stay nil, matching the legacy table.
-//
-// Returns:
-//   - Client: gitea.com client with the application Gitea registers itself.
-//   - error: the endpoint URL could not be built.
-func newGiteaComClient() (Client, error) {
-	endpoint, err := giteaStyleEndpoint("https://" + hostGitea)
-	if err != nil {
-		return Client{}, err
-	}
-
-	return newClient(
-		hostGitea,
-		KindGitea,
-		universalGiteaClientID,
-		nil,
-		endpoint,
-		false,
 	), nil
 }
 

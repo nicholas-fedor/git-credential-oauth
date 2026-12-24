@@ -26,6 +26,9 @@ type kindProfile struct {
 	// loginHint is the authorization-URL query key for a username hint.
 	loginHint string
 
+	// scopes are the access Git needs, in the family's own scope names.
+	scopes []string
+
 	// setup selects the registration guidance for the family.
 	setup setupHint
 
@@ -133,40 +136,47 @@ var kindProfiles = [kindCount]kindProfile{
 	KindUnknown: {},
 	KindGitHub: {
 		loginHint: loginParamGitHub,
+		scopes:    []string{scopeRepo, scopeGist, scopeWorkflow},
 		setup:     setupGitHub,
 		secret:    secretRequired,
 	},
 	KindGitHubEnterprise: {
 		loginHint:  loginParamGitHub,
+		scopes:     []string{scopeRepo, scopeGist, scopeWorkflow},
 		setup:      setupGitHubEnterprise,
 		secret:     secretRequired,
 		selfHosted: true,
 		device:     true,
 	},
 	KindGitLab: {
+		scopes:     []string{scopeReadRepository, scopeWriteRepository},
 		setup:      setupGitLab,
 		selfHosted: true,
 		device:     true,
 	},
 	KindGitea: {
+		scopes:         []string{scopeReadRepoColon, scopeWriteRepoColon},
 		bearer:         true,
 		publicClientID: true,
 		giteaLayout:    true,
 		selfHosted:     true,
 	},
 	KindForgejo: {
+		scopes:         []string{scopeReadRepoColon, scopeWriteRepoColon},
 		bearer:         true,
 		publicClientID: true,
 		giteaLayout:    true,
 		selfHosted:     true,
 	},
 	KindBitbucket: {
+		scopes: []string{scopeBitbucketRepo, scopeBitbucketWrite},
 		setup:  setupBitbucket,
 		bearer: true,
 		secret: secretRequired,
 	},
 	KindGoogleSource: {
 		loginHint: loginParamGoogle,
+		scopes:    []string{scopeGerrit},
 		setup:     setupGoogle,
 		bearer:    true,
 		secret:    secretOptional,

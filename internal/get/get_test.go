@@ -67,12 +67,14 @@ func (l *recordingLogger) Warn(_ context.Context, msg string, args ...any) {
 	l.warnings = append(l.warnings, fmt.Sprint(append([]any{msg}, args...)...))
 }
 
-// failingAcquirer rejects every sign-in.
-type failingAcquirer struct{}
+// failingAcquirer fails every sign-in with one error.
+type failingAcquirer struct {
+	err error
+}
 
-// Acquire returns errRejected.
-func (failingAcquirer) Acquire(context.Context, oauth2.Config, oauth.Input) (oauth.Token, error) {
-	return oauth.Token{}, errRejected
+// Acquire returns the configured error.
+func (a failingAcquirer) Acquire(context.Context, oauth2.Config, oauth.Input) (oauth.Token, error) {
+	return oauth.Token{}, a.err
 }
 
 var (
@@ -392,13 +394,66 @@ func TestGetNamesAnIgnoredSecretWhenTheSignInFails(t *testing.T) {
 			values: map[string]string{keyClientID: "id", keyClientSecret: "secret"},
 			scoped: map[string]string{keyClientID: "id"},
 		},
-		Auth:   failingAcquirer{},
+		Auth:   failingAcquirer{err: errRejected},
 		Forges: forge.New(),
 	}}
 
 	_, err := svc.Get(canceledContext(t), credential.Request{Host: "github.example.invalid"}, Options{})
 	require.ErrorIs(t, err, errRejected)
 	assert.EqualError(t, err, "acquire oauth token: client rejected."+ignoredHint([]string{keyClientSecret}))
+}
+
+// TestGetSaysHowToFixARefusedSignIn checks the message for a refusal ends with
+// what the user can do about it.
+//
+// The host is a Forgejo server, which sends the Gitea realm.
+func TestGetSaysHowToFixARefusedSignIn(t *testing.T) {
+	t.Parallel()
+
+	const revoke = " Revoke the earlier approval at " +
+		"https://forgejo.example.invalid/user/settings/applications, then run the command again."
+
+	tests := map[string]struct {
+		values map[string]string
+		reason string
+		want   string
+	}{
+		"changed scopes": {
+			reason: "a grant exists with different scope",
+			want: `authorization error: "server_error": "a grant exists with different scope".` +
+				revoke,
+		},
+		"changed scopes and an ignored key": {
+			values: map[string]string{keyClientID: "id"},
+			reason: "a grant exists with different scope",
+			want: `authorization error: "server_error": "a grant exists with different scope".` +
+				revoke + ignoredHint([]string{keyClientID}),
+		},
+		"another reason": {
+			reason: "cannot create a grant",
+			want:   `authorization error: "server_error": "cannot create a grant"`,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			svc := Service{Deps: Deps{
+				Config: &fakeConfig{values: tt.values},
+				Auth: failingAcquirer{
+					err: &oauth.AuthorizationError{Code: "server_error", Reason: tt.reason},
+				},
+				Forges: forge.New(),
+			}}
+
+			_, err := svc.Get(canceledContext(t), credential.Request{
+				Host:    "forgejo.example.invalid",
+				WWWAuth: []string{`Basic realm="Gitea"`},
+			}, Options{})
+			require.EqualError(t, err, "acquire oauth token: "+tt.want)
+		})
+	}
 }
 
 // TestGetNamesAMissingSecret checks the request stops before the browser and says

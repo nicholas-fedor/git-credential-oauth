@@ -76,16 +76,15 @@ Defaults per family:
 | --- | --- |
 | GitHub, GitHub Enterprise Server | `repo gist workflow` |
 | GitLab | `read_repository write_repository` |
-| Forgejo, including codeberg.org | `read:repository write:repository` |
-| Gitea, including gitea.com | None |
+| Gitea and Forgejo, including gitea.com and codeberg.org | `read:repository write:repository` |
 | Bitbucket | `repository repository:write` |
 | Google Source | `https://www.googleapis.com/auth/gerritcodereview` |
 
-Two cautions.
-
 **Requesting less on GitHub is harder than it looks.** `repo` is what grants Git access to private repositories, and GitHub has no narrower OAuth scope for it. Without `workflow`, pushes that change files under `.github/workflows` are rejected. Without `gist`, gists cannot be pushed.
 
-**Do not give Gitea or Forgejo GitLab's scope names.** `read_repository` and `write_repository` are GitLab's; Forgejo's are `read:repository` and `write:repository`. With `--verbose`, this helper warns when a Gitea or Forgejo host is configured with GitLab-shaped scopes.
+**Do not give Gitea or Forgejo GitLab's scope names.** `read_repository` and `write_repository` are GitLab's. With `--verbose`, this helper warns when a Gitea or Forgejo host is configured with GitLab-shaped scopes.
+
+**A Gitea or Forgejo sign-in keeps the access you first approved.** A sign-in approved without scopes can use your whole account, and refreshing its token does not narrow it. To limit it to repositories, [revoke the approval](/troubleshooting/#authorization-error-server_error), [clear the stored token](/troubleshooting/#start-over), and sign in again. Older servers can ignore the scopes and give full access anyway.
 
 ## `oauthAuthURL`
 

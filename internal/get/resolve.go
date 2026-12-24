@@ -5,6 +5,7 @@ package get
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -336,14 +337,6 @@ func discoverEndpoints(
 		return derived
 	}
 
-	if published.ClientID == "" {
-		published.ClientID = derived.ClientID
-	}
-
-	if len(published.Scopes) == 0 {
-		published.Scopes = derived.Scopes
-	}
-
 	return published
 }
 
@@ -612,6 +605,29 @@ func ignoredHint(ignored []string) string {
 
 	return " Ignored, because a key with no host scope applies to every remote: " +
 		joinKeys(ignored) + "."
+}
+
+// refusalHint says how to fix a sign-in that the forge refused.
+//
+// Parameters:
+//   - err: error from Acquire.
+//   - client: client the sign-in used.
+//
+// Returns:
+//   - string: sentence with a leading space, or empty when the forge did not
+//     refuse the sign-in or the user cannot resolve it.
+func refusalHint(err error, client forge.Client) string {
+	refused, matched := errors.AsType[*oauth.AuthorizationError](err)
+	if !matched {
+		return ""
+	}
+
+	hint := client.RefusalHint(refused.Reason)
+	if hint == "" {
+		return ""
+	}
+
+	return " " + hint
 }
 
 // ensureMentions appends key names that hint does not already contain.

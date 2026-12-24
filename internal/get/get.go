@@ -541,11 +541,12 @@ func noteScopeShape(
 // can fix it by setting a key.
 //
 // A forge that rejects the client cannot say that a configured key was left out,
-// so the message names each ignored key.
+// so the message names each ignored key. It also says how to fix a refusal that
+// the user can resolve on the forge.
 //
 // Parameters:
 //   - err: error from Acquire.
-//   - resolved: remote and the keys dropped for having no host scope.
+//   - resolved: remote, client, and the keys dropped for having no host scope.
 //
 // Returns:
 //   - error: *MissingConfigError when the client secret is missing, otherwise a
@@ -559,8 +560,9 @@ func wrapAcquire(err error, resolved *resolution) error {
 		return fmt.Errorf("device flow unsupported: %w", err)
 	}
 
-	if len(resolved.Ignored) > 0 {
-		return fmt.Errorf("acquire oauth token: %w.%s", err, ignoredHint(resolved.Ignored))
+	hint := refusalHint(err, resolved.Client) + ignoredHint(resolved.Ignored)
+	if hint != "" {
+		return fmt.Errorf("acquire oauth token: %w.%s", err, hint)
 	}
 
 	return fmt.Errorf("acquire oauth token: %w", err)
