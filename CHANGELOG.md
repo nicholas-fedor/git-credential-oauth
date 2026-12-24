@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stop before the browser opens when a required client secret is missing by @nicholas-fedor in [#125](https://github.com/nicholas-fedor/git-credential-oauth/pull/125)
 - Support every Google Source host by @nicholas-fedor in [#123](https://github.com/nicholas-fedor/git-credential-oauth/pull/123)
 - Ignore an unscoped client ID and secret on other hosts by @nicholas-fedor in [#121](https://github.com/nicholas-fedor/git-credential-oauth/pull/121)
 - Refuse an unscoped endpoint key that names another server by @nicholas-fedor in [#117](https://github.com/nicholas-fedor/git-credential-oauth/pull/117)
