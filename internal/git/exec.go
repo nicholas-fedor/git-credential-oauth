@@ -9,30 +9,38 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 )
+
+// envConfig names the variable that makes git config use another file.
+const envConfig = "GIT_CONFIG"
 
 // command builds a git process that has not been started.
 //
-// A nil env inherits the process environment. The caller attaches output
-// streams before starting the process.
+// The caller attaches output streams before starting the process.
+//
+// Git gets the environment of this process without GIT_CONFIG. When that variable
+// is set, git config uses only the file it names. It then ignores -c and refuses
+// --global. Other Git commands do not read the variable.
+//
+// See https://git-scm.com/docs/git-config#Documentation/git-config.txt-GITCONFIG.
 //
 // Parameters:
 //   - ctx: cancellation context for the process.
 //   - gitPath: git binary path. An empty path fails before start.
-//   - env: replacement environment, or nil to inherit.
 //   - args: git arguments, excluding the binary path.
 //
 // Returns:
 //   - *[exec.Cmd]: configured command that has not been started.
-func command(
-	ctx context.Context,
-	gitPath string,
-	env, args []string,
-) *exec.Cmd {
+func command(ctx context.Context, gitPath string, args []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, gitPath, args...)
-	if env != nil {
-		cmd.Env = slices.Clone(env)
-	}
+
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+
+		// Windows ignores the case of a variable name.
+		return strings.EqualFold(name, envConfig)
+	})
 
 	return cmd
 }
@@ -45,7 +53,6 @@ func command(
 // Parameters:
 //   - ctx: cancellation context for the process.
 //   - gitPath: git binary path.
-//   - env: replacement environment, or nil to inherit.
 //   - args: git arguments, excluding the binary path.
 //
 // Returns:
@@ -54,9 +61,9 @@ func command(
 func invoke(
 	ctx context.Context,
 	gitPath string,
-	env, args []string,
+	args []string,
 ) (string, error) {
-	cmd := command(ctx, gitPath, env, args)
+	cmd := command(ctx, gitPath, args)
 
 	var stdout, stderr bytes.Buffer
 

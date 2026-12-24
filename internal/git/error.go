@@ -4,6 +4,7 @@
 package git
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 )
@@ -29,6 +30,11 @@ const (
 	// exitKeyAbsent is the git config --get-urlmatch exit code for a missing
 	// value.
 	exitKeyAbsent = 1
+)
+
+// ErrConfigVariable is returned for an edit while GIT_CONFIG is set.
+var ErrConfigVariable = errors.New(
+	"GIT_CONFIG is set: unset it so that git config can edit your global config",
 )
 
 // Error returns a description of the failed git command.

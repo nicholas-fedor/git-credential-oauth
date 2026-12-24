@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"slices"
 	"strings"
 )
 
@@ -21,12 +20,8 @@ import (
 // An empty path is not resolved here. The composition root locates the binary
 // once, so a missing git is reported before any credential work starts.
 type Git struct {
-	// gitPath is the git binary executed by Get and Run.
+	// gitPath is the git binary that every method runs.
 	gitPath string
-
-	// env, when non-nil, replaces the process environment for git.
-	// A nil env inherits the current process environment.
-	env []string
 }
 
 // New returns a Git bound to gitPath.
@@ -39,7 +34,6 @@ type Git struct {
 func New(gitPath string) *Git {
 	return &Git{
 		gitPath: gitPath,
-		env:     nil,
 	}
 }
 
@@ -63,7 +57,7 @@ func (g *Git) Get(
 	ctx context.Context,
 	key, rawURL string,
 ) (string, bool, error) {
-	stdout, runErr := invoke(ctx, g.gitPath, lookupEnv(g.env), []string{
+	stdout, runErr := invoke(ctx, g.gitPath, []string{
 		"config",
 		"--get-urlmatch",
 		key,
@@ -93,7 +87,7 @@ func (g *Git) GetScoped(
 ) (string, bool, error) {
 	// -c overrides every other source, so the unscoped key is empty here. Git
 	// still prefers a scoped key over it.
-	stdout, runErr := invoke(ctx, g.gitPath, lookupEnv(g.env), []string{
+	stdout, runErr := invoke(ctx, g.gitPath, []string{
 		"-c",
 		key + "=",
 		"config",
@@ -111,42 +105,26 @@ func (g *Git) GetScoped(
 // is reported as an [Error] like any other failure, and the caller decides
 // whether to ignore it.
 //
+// Git is not started while GIT_CONFIG is set, even to an empty value. An install
+// script cannot see the user's helper list then, so an edit that succeeded would
+// replace it.
+//
 // Parameters:
 //   - ctx: cancellation context for the git process.
 //   - args: git arguments, excluding the binary path.
 //
 // Returns:
-//   - error: *Error when git does not start or exits non-zero, or nil.
+//   - error: [ErrConfigVariable] while GIT_CONFIG is set, *Error when git does not
+//     start or exits non-zero, or nil.
 func (g *Git) Run(ctx context.Context, args ...string) error {
-	_, err := invoke(ctx, g.gitPath, nil, args)
-
-	return err
-}
-
-// lookupEnv returns the environment for a git config lookup.
-//
-// GIT_CONFIG is left out. It limits git config to one file and makes it ignore
-// -c, but other Git commands do not read it.
-//
-// See https://git-scm.com/docs/git-config#Documentation/git-config.txt-GITCONFIG.
-//
-// Parameters:
-//   - env: replacement environment, or nil to start from the process
-//     environment.
-//
-// Returns:
-//   - []string: a copy without GIT_CONFIG.
-func lookupEnv(env []string) []string {
-	if env == nil {
-		env = os.Environ()
+	_, set := os.LookupEnv(envConfig)
+	if set {
+		return ErrConfigVariable
 	}
 
-	return slices.DeleteFunc(slices.Clone(env), func(variable string) bool {
-		name, _, _ := strings.Cut(variable, "=")
+	_, err := invoke(ctx, g.gitPath, args)
 
-		// Windows ignores the case of a variable name.
-		return strings.EqualFold(name, "GIT_CONFIG")
-	})
+	return err
 }
 
 // configValue reads the outcome of a git config lookup.

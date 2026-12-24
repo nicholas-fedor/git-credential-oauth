@@ -116,6 +116,33 @@ func TestReaderIgnoresGitConfigVariable(t *testing.T) {
 	require.False(t, found)
 }
 
+// TestRunnerRefusesGitConfigVariable checks Run edits nothing while GIT_CONFIG is
+// set.
+//
+// An install script that cannot read the helper list because of the variable goes
+// on to replace the list, so the edit has to fail.
+func TestRunnerRefusesGitConfigVariable(t *testing.T) {
+	runner := git.New(isolatedGit(t, exampleConfig()))
+
+	tests := map[string]string{
+		"set":   filepath.Join(t.TempDir(), "other"),
+		"empty": "",
+	}
+
+	for name, value := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("GIT_CONFIG", value)
+
+			err := runner.Run(t.Context(), "config", "--global", git.OAuthClientSecret, "changed")
+			require.ErrorIs(t, err, git.ErrConfigVariable)
+
+			_, found, err := runner.Get(t.Context(), git.OAuthClientSecret, exampleHost)
+			require.NoError(t, err)
+			require.False(t, found)
+		})
+	}
+}
+
 func TestRunnerUnsetMissingKey(t *testing.T) {
 	gitPath := isolatedGit(t, exampleConfig())
 	runner := git.New(gitPath)

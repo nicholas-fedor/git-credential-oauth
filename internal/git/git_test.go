@@ -35,13 +35,3 @@ func TestAbsentDistinguishesAMissingKeyFromAFailure(t *testing.T) {
 		assert.Equal(t, tt.want, absent(tt.err, tt.stdout), tt.name)
 	}
 }
-
-// TestNewInheritsTheEnvironment checks the default reader.
-func TestNewInheritsTheEnvironment(t *testing.T) {
-	t.Parallel()
-
-	reader := New("/usr/bin/git")
-
-	assert.Equal(t, "/usr/bin/git", reader.gitPath)
-	assert.Nil(t, reader.env)
-}
