@@ -104,6 +104,7 @@ func TestKindProfileFacts(t *testing.T) {
 		{
 			kind:         KindBitbucket,
 			registration: setupBitbucket,
+			bearer:       true,
 			secret:       secretRequired,
 		},
 		{

@@ -4,16 +4,9 @@
 package forge
 
 // Detected is the classification of one Git host.
-//
-// The forge side of a remote only: the transport scheme and the host are
-// already known by the caller, and Scheme would only repeat the transport that
-// the URL already carries.
 type Detected struct {
 	// Host is the Git hostname, in lowercase and without port 443.
 	Host string
-
-	// Realm is the WWW-Authenticate realm, empty when the host sent none.
-	Realm string
 
 	// Kind is the forge family.
 	Kind Kind
@@ -124,36 +117,6 @@ func (d Detected) SetupHint(gitURL string) string {
 	return d.registrationHint() + " Then set " + d.configKeys(gitURL) + "."
 }
 
-// SupportsBearer reports whether the host can use HTTP Bearer authentication.
-//
-// Parameters:
-//   - d: detected host. Host, Kind, and Realm are consulted.
-//
-// Returns:
-//   - supported: true for bitbucket.org, codeberg.org, or gitea.com, for kinds
-//     Gitea, Forgejo, or Google Source, or for realms Gitea or Forgejo.
-func (d Detected) SupportsBearer() bool {
-	if bearerHost(d.Host) || bearerRealm(d.Realm) {
-		return true
-	}
-
-	return d.kindSupportsBearer()
-}
-
-// clientIDCanExistWithoutURLs reports kinds that ship a client ID before URLs.
-//
-// Gitea and Forgejo use the server-registered client ID even when endpoints are
-// derived.
-//
-// Parameters:
-//   - d: detected host. Only Kind is consulted.
-//
-// Returns:
-//   - bool: true for Gitea and Forgejo.
-func (d Detected) clientIDCanExistWithoutURLs() bool {
-	return d.Kind.UsesPublicClientID()
-}
-
 // configKeys names the Git config keys an unconfigured host needs.
 //
 // Parameters:
@@ -169,24 +132,13 @@ func (d Detected) configKeys(gitURL string) string {
 	case d.Kind.profile().secret != secretNone:
 		return "Git config keys " + clientKey +
 			" and " + credentialKey(gitURL, keyOAuthClientSecret)
-	case d.clientIDCanExistWithoutURLs():
+	case d.Kind.UsesPublicClientID():
 		return "Git config keys " + clientKey +
 			", " + credentialKey(gitURL, keyOAuthAuthURL) +
 			", and " + credentialKey(gitURL, keyOAuthTokenURL)
 	default:
 		return "Git config key " + clientKey
 	}
-}
-
-// kindSupportsBearer reports kinds whose tokens can be sent as Bearer.
-//
-// Parameters:
-//   - d: detected host. Only Kind is consulted.
-//
-// Returns:
-//   - bool: true for Gitea, Forgejo, and Google Source.
-func (d Detected) kindSupportsBearer() bool {
-	return d.Kind.SupportsBearerToken()
 }
 
 // registrationHint says where an operator registers an application.
@@ -215,40 +167,6 @@ func (d Detected) registrationHint() string {
 		return registerAppSentence
 	default:
 		return registerAppSentence
-	}
-}
-
-// bearerHost reports whether the public host advertises Bearer support.
-//
-// Parameters:
-//   - host: Git hostname, compared as given.
-//
-// Returns:
-//   - bool: true for bitbucket.org, codeberg.org, and gitea.com.
-func bearerHost(host string) bool {
-	switch host {
-	case hostBitbucket, hostCodeberg, hostGitea:
-		return true
-	default:
-		return false
-	}
-}
-
-// bearerRealm reports whether the realm alone is enough for Bearer support.
-//
-// Forgejo currently emits a Gitea realm, so both values are accepted.
-//
-// Parameters:
-//   - realm: realm parameter from the WWW-Authenticate header.
-//
-// Returns:
-//   - bool: true for the Gitea and Forgejo realms.
-func bearerRealm(realm string) bool {
-	switch realm {
-	case realmGitea, realmForgejo:
-		return true
-	default:
-		return false
 	}
 }
 

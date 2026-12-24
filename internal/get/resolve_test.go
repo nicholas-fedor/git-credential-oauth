@@ -384,8 +384,8 @@ func TestResolveMarksAConfiguredDeviceHost(t *testing.T) {
 // TestResolveMarksARequiredSecret checks the forge's rule about the client secret
 // applies only at the forge's own token endpoint.
 //
-// A GitLab server at a github. host is taken for GitHub Enterprise, and works
-// without a secret once its own endpoints are set.
+// Without a realm, a GitLab server at a github. host is taken for GitHub
+// Enterprise. It works without a secret once its own endpoints are set.
 func TestResolveMarksARequiredSecret(t *testing.T) {
 	t.Parallel()
 
@@ -477,17 +477,36 @@ func TestResolveRejectsACleartextEndpointOverride(t *testing.T) {
 }
 
 // TestResolveDerivesASelfHostedGiteaWithoutConfiguration covers the no-setup case.
+//
+// A Gitea server at a github. name has the same token path as GitHub Enterprise,
+// so only its realm shows that it needs no application and no secret.
 func TestResolveDerivesASelfHostedGiteaWithoutConfiguration(t *testing.T) {
 	t.Parallel()
 
-	got, err := resolve(canceledContext(t), forge.New(), "https://gitea.example.invalid", credential.Request{
-		Host: "gitea.example.invalid",
-	}, Options{}, configOverrides{})
-	require.NoError(t, err)
+	tests := map[string]struct {
+		host    string
+		wwwAuth []string
+	}{
+		"by name":  {host: "gitea.example.invalid", wwwAuth: nil},
+		"by realm": {host: "github.example.invalid", wwwAuth: []string{`Basic realm="Gitea"`}},
+	}
 
-	assert.Equal(t, forge.KindGitea, got.Detected.Kind)
-	assert.NotEmpty(t, got.Config.ClientID)
-	assert.Equal(t, "https://gitea.example.invalid/login/oauth/access_token", got.Config.Endpoint.TokenURL)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := resolve(canceledContext(t), forge.New(), "https://"+tt.host, credential.Request{
+				Host:    tt.host,
+				WWWAuth: tt.wwwAuth,
+			}, Options{}, configOverrides{})
+			require.NoError(t, err)
+
+			assert.Equal(t, forge.KindGitea, got.Detected.Kind)
+			assert.NotEmpty(t, got.Config.ClientID)
+			assert.False(t, got.Input.SecretRequired)
+			assert.Equal(t, "https://"+tt.host+"/login/oauth/access_token", got.Config.Endpoint.TokenURL)
+		})
+	}
 }
 
 // TestLookupOrDerive covers the three outcomes.

@@ -84,74 +84,48 @@ func TestDetectPrefixesSelfHosted(t *testing.T) {
 	}
 }
 
-// TestDetectRealmOnlyWhenHostIsUnknown covers realm as a later signal.
+// TestDetectUsesRealmBeforePrefix checks the server's own answer wins over a
+// guess from the hostname.
 //
 // A known host must keep its registry kind even when the server sends a
 // different realm, or a GitHub host answering with realm="GitLab" would be
 // treated as GitLab.
-func TestDetectRealmOnlyWhenHostIsUnknown(t *testing.T) {
+func TestDetectUsesRealmBeforePrefix(t *testing.T) {
 	t.Parallel()
 
 	registry := New()
 
 	tests := []struct {
-		name    string
-		host    string
-		wwwAuth string
-		wantRlm string
-		want    Kind
+		name  string
+		host  string
+		realm string
+		want  Kind
 	}{
-		{
-			name:    "registry beats realm",
-			host:    "github.com",
-			wwwAuth: `Basic realm="GitLab"`,
-			want:    KindGitHub,
-			wantRlm: "GitLab",
-		},
-		{
-			name:    "realm classifies an unknown host",
-			host:    "unknown.example.com",
-			wwwAuth: `Basic realm="GitLab"`,
-			want:    KindGitLab,
-			wantRlm: "GitLab",
-		},
-		{
-			name:    "gitea realm",
-			host:    "unknown.example.com",
-			wwwAuth: `Basic realm="Gitea"`,
-			want:    KindGitea,
-			wantRlm: "Gitea",
-		},
-		{
-			name:    "forgejo realm",
-			host:    "unknown.example.com",
-			wwwAuth: `Bearer realm="Forgejo"`,
-			want:    KindForgejo,
-			wantRlm: "Forgejo",
-		},
-		{
-			name:    "github realm on an unknown host is enterprise",
-			host:    "unknown.example.com",
-			wwwAuth: `Bearer realm="GitHub"`,
-			want:    KindGitHubEnterprise,
-			wantRlm: "GitHub",
-		},
-		{
-			name:    "NotGitLab is not GitLab",
-			host:    "unknown.example.com",
-			wwwAuth: `Basic realm="NotGitLab"`,
-			want:    KindUnknown,
-			wantRlm: "NotGitLab",
-		},
+		{name: "registry beats realm", host: "github.com", realm: "GitLab", want: KindGitHub},
+
+		{name: "gitlab realm", host: "git.example.com", realm: "GitLab", want: KindGitLab},
+		{name: "gitea realm", host: "git.example.com", realm: "Gitea", want: KindGitea},
+		{name: "forgejo realm", host: "git.example.com", realm: "Forgejo", want: KindForgejo},
+		{name: "github realm is enterprise", host: "git.example.com", realm: "GitHub", want: KindGitHubEnterprise},
+		{name: "NotGitLab is not GitLab", host: "git.example.com", realm: "NotGitLab", want: KindUnknown},
+
+		{name: "gitea at a github name", host: "github.example.com", realm: "Gitea", want: KindGitea},
+		{name: "gitlab at a github name", host: "github.example.com", realm: "GitLab", want: KindGitLab},
+		{name: "gitea at a gitlab name", host: "gitlab.example.com", realm: "Gitea", want: KindGitea},
+		{name: "enterprise at a gitlab name", host: "gitlab.example.com", realm: "GitHub", want: KindGitHubEnterprise},
+		{name: "forgejo at a gitea name", host: "gitea.example.com", realm: "Forgejo", want: KindForgejo},
+		{name: "gitlab at a forgejo name", host: "forgejo.example.com", realm: "GitLab", want: KindGitLab},
+
+		{name: "forgejo sends the gitea realm", host: "forgejo.example.com", realm: "Gitea", want: KindForgejo},
+		{name: "unknown realm leaves the prefix", host: "gitlab.example.com", realm: "SSO", want: KindGitLab},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := Detect(registry, tt.host, tt.wwwAuth)
+			got := Detect(registry, tt.host, `Basic realm="`+tt.realm+`"`)
 			assert.Equal(t, tt.want, got.Kind)
-			assert.Equal(t, tt.wantRlm, got.Realm)
 		})
 	}
 }
@@ -195,15 +169,6 @@ func TestDetectWithNilRegistry(t *testing.T) {
 	got := Detect(nil, "github.com", "")
 	assert.Equal(t, KindGitHubEnterprise, got.Kind, "github prefix still applies")
 	assert.Equal(t, "github.com", got.Host)
-}
-
-// TestDetectWithNoHeader checks a host with no challenge still classifies.
-func TestDetectWithNoHeader(t *testing.T) {
-	t.Parallel()
-
-	got := Detect(New(), "github.com", "")
-	assert.Equal(t, KindGitHub, got.Kind)
-	assert.Empty(t, got.Realm)
 }
 
 // TestDeriveRejectsHostedKinds checks derivation is limited to self-hosted

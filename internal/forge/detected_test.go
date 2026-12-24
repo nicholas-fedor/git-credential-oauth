@@ -55,43 +55,6 @@ func TestLoginHintParamFollowsTheFamily(t *testing.T) {
 	}
 }
 
-// TestSupportsBearer covers the three ways a host qualifies.
-//
-// The answer decides whether a token is sent as an Authorization: Bearer
-// header, so a host that cannot take one must say no, or every request to it
-// fails.
-func TestSupportsBearer(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		detected Detected
-		want     bool
-	}{
-		{name: "bitbucket.org by host", detected: Detected{Host: "bitbucket.org"}, want: true},
-		{name: "codeberg.org by host", detected: Detected{Host: "codeberg.org"}, want: true},
-		{name: "gitea.com by host", detected: Detected{Host: "gitea.com"}, want: true},
-		{name: "gitea realm", detected: Detected{Host: "x.example", Realm: "Gitea"}, want: true},
-		{name: "forgejo realm", detected: Detected{Host: "x.example", Realm: "Forgejo"}, want: true},
-		{name: "gitea kind", detected: Detected{Host: "x.example", Kind: KindGitea}, want: true},
-		{name: "forgejo kind", detected: Detected{Host: "x.example", Kind: KindForgejo}, want: true},
-		{name: "google source kind", detected: Detected{Host: "x.example", Kind: KindGoogleSource}, want: true},
-		{name: "github", detected: Detected{Host: "github.com", Kind: KindGitHub}, want: false},
-		{name: "gitlab", detected: Detected{Host: "gitlab.com", Kind: KindGitLab}, want: false},
-		{name: "gitlab realm", detected: Detected{Host: "x.example", Realm: "GitLab"}, want: false},
-		{name: "unknown", detected: Detected{Host: "x.example"}, want: false},
-		{name: "realm compared exactly", detected: Detected{Host: "x.example", Realm: "gitea"}, want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			assert.Equal(t, tt.want, tt.detected.SupportsBearer())
-		})
-	}
-}
-
 // TestConfigKeyHintForEveryShape pins the three sentence shapes.
 func TestConfigKeyHintForEveryShape(t *testing.T) {
 	t.Parallel()
