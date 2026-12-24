@@ -103,12 +103,16 @@ func TestDeviceAuthURL(t *testing.T) {
 
 // TestRefusalHint checks only a refusal over changed scopes has a fix to name.
 //
-// The page is on the server that refused, so it follows the sign-in address,
-// including a path the forge is served under.
+// The page is on the server that refused, so it follows the host and path of the
+// sign-in address. Without a usual path the page is unknown, and a guess would
+// send the user to the wrong place.
 func TestRefusalHint(t *testing.T) {
 	t.Parallel()
 
-	const changed = "a grant exists with different scope"
+	const (
+		changed = "a grant exists with different scope"
+		unknown = "in your account settings on the forge"
+	)
 
 	tests := map[string]struct {
 		authURL string
@@ -118,12 +122,42 @@ func TestRefusalHint(t *testing.T) {
 		"changed scopes": {
 			authURL: "https://git.example.com:8443/login/oauth/authorize",
 			reason:  changed,
-			want:    "https://git.example.com:8443/user/settings/applications",
+			want:    "at https://git.example.com:8443/user/settings/applications",
 		},
 		"under a path": {
 			authURL: "https://example.com/git/login/oauth/authorize",
 			reason:  changed,
-			want:    "https://example.com/git/user/settings/applications",
+			want:    "at https://example.com/git/user/settings/applications",
+		},
+		"under an escaped path": {
+			authURL: "https://example.com/a%2Fb/login/oauth/authorize",
+			reason:  changed,
+			want:    "at https://example.com/a%2Fb/user/settings/applications",
+		},
+		"with a query": {
+			authURL: "https://git.example.com/login/oauth/authorize?audience=git",
+			reason:  changed,
+			want:    "at https://git.example.com/user/settings/applications",
+		},
+		"with a password": {
+			authURL: "https://user:secret@git.example.com/login/oauth/authorize",
+			reason:  changed,
+			want:    "at https://git.example.com/user/settings/applications",
+		},
+		"usual path only in the query": {
+			authURL: "https://git.example.com/sso?next=/login/oauth/authorize",
+			reason:  changed,
+			want:    unknown,
+		},
+		"another path": {
+			authURL: "https://git.example.com/oauth/authorize",
+			reason:  changed,
+			want:    unknown,
+		},
+		"malformed address": {
+			authURL: "https://git.example.com/%zz/login/oauth/authorize",
+			reason:  changed,
+			want:    unknown,
 		},
 		"another reason": {
 			authURL: "https://git.example.com/login/oauth/authorize",
@@ -131,10 +165,6 @@ func TestRefusalHint(t *testing.T) {
 		},
 		"no reason": {
 			authURL: "https://git.example.com/login/oauth/authorize",
-		},
-		"another layout": {
-			authURL: "https://git.example.com/oauth/authorize",
-			reason:  changed,
 		},
 	}
 
@@ -152,7 +182,7 @@ func TestRefusalHint(t *testing.T) {
 			}
 
 			assert.Equal(t,
-				"Revoke the earlier approval at "+tt.want+", then run the command again.", got)
+				"Revoke the earlier approval "+tt.want+", then run the command again.", got)
 		})
 	}
 }
