@@ -26,9 +26,18 @@ func FuzzParseChallenge(f *testing.F) {
 	f.Add("reAlm=\r0")
 	f.Add(`Basic realm="GitLab", charset="UTF-8"`)
 	f.Add(`Basic realm = "Gitea"`)
+	f.Add(`Negotiate YII==, Basic realm="SSO", Bearer realm="Gitea"`)
 
 	f.Fuzz(func(t *testing.T, header string) {
 		realm, ok := ParseChallenge(header)
+
+		// A known realm on a later line wins, whatever the earlier text holds.
+		if realmKind(realm) == KindUnknown {
+			later, _ := ParseChallenge(header + "\n" + `Basic realm="Gitea"`)
+			if later != realmGitea {
+				t.Fatalf("realm %q hides a later known realm: got %q", realm, later)
+			}
+		}
 
 		if !ok {
 			// No realm found is a valid outcome, but it must yield no value.
@@ -43,18 +52,6 @@ func FuzzParseChallenge(f *testing.F) {
 		// must never return, since a realm is later compared and echoed.
 		if strings.ContainsAny(realm, "\r\n") {
 			t.Fatalf("realm contains a newline: %q", realm)
-		}
-
-		// A known realm wins over an unknown one regardless of order.
-		if realmKind(realm) != KindUnknown {
-			return
-		}
-
-		// An unknown realm must be returned verbatim, including values that
-		// merely resemble a forge name.
-		again, againOK := ParseChallenge(header)
-		if againOK != ok || again != realm {
-			t.Fatalf("parse is not stable: %q/%v then %q/%v", realm, ok, again, againOK)
 		}
 	})
 }

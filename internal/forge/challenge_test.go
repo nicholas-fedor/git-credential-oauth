@@ -61,6 +61,48 @@ func TestParseChallenge(t *testing.T) {
 			ok:     true,
 		},
 		{
+			name:   "known realm wins over earlier unknown on one line",
+			header: `Basic realm="SSO", Bearer realm="Gitea"`,
+			want:   realmGitea,
+			ok:     true,
+		},
+		{
+			name:   "first unknown realm on one line",
+			header: `Basic realm="SSO", Bearer realm="Other"`,
+			want:   "SSO",
+			ok:     true,
+		},
+		{
+			name:   "after a challenge without parameters",
+			header: `Negotiate, Basic realm="GitLab"`,
+			want:   realmGitLab,
+			ok:     true,
+		},
+		{
+			name:   "after a challenge with a token",
+			header: `Negotiate YII==, Basic realm="GitLab"`,
+			want:   realmGitLab,
+			ok:     true,
+		},
+		{
+			name:   "after other parameters",
+			header: `Bearer realm="SSO", error="x, y", Basic realm = "Gitea"`,
+			want:   realmGitea,
+			ok:     true,
+		},
+		{
+			name:   "known name in another parameter",
+			header: `Bearer error="GitLab", realm="SSO"`,
+			want:   "SSO",
+			ok:     true,
+		},
+		{
+			name:   "challenge inside a quoted realm",
+			header: `Basic realm="SSO, Basic realm=GitLab"`,
+			want:   "SSO, Basic realm=GitLab",
+			ok:     true,
+		},
+		{
 			name:   "quoted comma",
 			header: `Basic realm="Git,Lab"`,
 			want:   "Git,Lab",

@@ -5,6 +5,7 @@ package forge
 
 import (
 	"fmt"
+	"iter"
 	"strings"
 )
 
@@ -21,17 +22,19 @@ const (
 	paramRealm = "realm"
 	// paramSepChars separates unquoted challenge parameters.
 	paramSepChars = " \t,"
+	// nameTerminators ends a scheme or a challenge parameter name.
+	nameTerminators = "=" + paramSepChars
 	// tokenTerminators ends an unquoted challenge parameter value.
 	tokenTerminators = ",\r\n \t"
 )
 
 // ParseChallenge extracts the realm parameter from a WWW-Authenticate header.
 //
-// Quoted and unquoted values are accepted. Comma-separated auth parameters
-// are scanned without treating a comma inside quotes as a separator.
-// Challenges separated by newlines are all scanned. A known forge realm
-// wins over an earlier unknown realm. A header whose only realm is
-// NotGitLab returns NotGitLab; callers must compare the value exactly.
+// Quoted and unquoted values are accepted. Challenges can be separated by
+// newlines or commas, and all of them are scanned. A comma inside quotes is not
+// a separator. A known forge realm wins over an earlier unknown realm. A header
+// whose only realm is NotGitLab returns NotGitLab, so callers must compare the
+// value exactly.
 //
 // Parameters:
 //   - header: raw WWW-Authenticate value, possibly with several challenges.
@@ -40,10 +43,6 @@ const (
 //   - realm: extracted realm value, without surrounding quotes.
 //   - ok: true when a realm parameter was present.
 func ParseChallenge(header string) (string, bool) {
-	if strings.TrimSpace(header) == "" {
-		return "", false
-	}
-
 	// Prefer a known forge realm when several challenges are present.
 	// Otherwise return the first realm, including values such as NotGitLab.
 	var first string
@@ -51,132 +50,65 @@ func ParseChallenge(header string) (string, bool) {
 	found := false
 
 	for line := range strings.SplitSeq(header, "\n") {
-		realm, ok := realmFromChallenge(line)
-		if !ok {
-			continue
-		}
-
-		if realmKind(realm) != KindUnknown {
-			return realm, true
-		}
-
-		if !found {
-			first = realm
-			found = true
-		}
-	}
-
-	if !found {
-		return "", false
-	}
-
-	return first, true
-}
-
-// realmFromChallenge returns the realm on one challenge line.
-//
-// The scheme token before the first space is skipped.
-//
-// Parameters:
-//   - challenge: one WWW-Authenticate challenge line.
-//
-// Returns:
-//   - string: realm value when present.
-//   - bool: true when a realm parameter was found.
-func realmFromChallenge(challenge string) (string, bool) {
-	challenge = strings.TrimSpace(challenge)
-	if challenge == "" {
-		return "", false
-	}
-
-	// A scheme token precedes auth-params. A bare realm= form has no scheme.
-	params := challenge
-	if _, afterScheme, found := strings.Cut(challenge, " "); found {
-		params = strings.TrimSpace(afterScheme)
-	}
-
-	return scanRealm(params)
-}
-
-// scanRealm walks comma-separated auth-params for the first realm.
-//
-// A parser that does not consume input stops rather than looping.
-//
-// Parameters:
-//   - params: auth-param text after the challenge scheme.
-//
-// Returns:
-//   - string: first realm value.
-//   - bool: true when a realm parameter was found.
-func scanRealm(params string) (string, bool) {
-	rest := params
-	for rest != "" {
-		rest = strings.TrimLeft(rest, paramSepChars)
-		if rest == "" {
-			break
-		}
-
-		name, afterName, nameOK := cutParamName(rest)
-		if !nameOK {
-			break
-		}
-
-		value, afterValue, valueOK := cutParamValue(afterName)
-		if !valueOK {
-			break
-		}
-
-		if strings.EqualFold(name, paramRealm) {
-			return value, true
-		}
-
-		// A parser that does not consume input must stop.
-		if afterValue == rest {
-			break
-		}
-
-		rest = afterValue
-	}
-
-	return "", false
-}
-
-// cutParamName splits an auth-param name from the text after '='.
-//
-// The name must be non-empty and must be followed by '='.
-//
-// Parameters:
-//   - input: remaining auth-param text.
-//
-// Returns:
-//   - name: parameter name.
-//   - rest: text after '='.
-//   - ok: true when a name and '=' were found.
-//
-//nolint:nonamedreturns // Same-type returns need names.
-func cutParamName(input string) (name, rest string, ok bool) {
-	end := 0
-	for end < len(input) {
-		switch input[end] {
-		case '=', ' ', '\t', ',':
-			if end == 0 {
-				return "", "", false
+		for realm := range realmsInLine(line) {
+			if realmKind(realm) != KindUnknown {
+				return realm, true
 			}
 
-			name = input[:end]
-			rest = strings.TrimLeft(input[end:], " \t")
-
-			if rest == "" || rest[0] != '=' {
-				return "", "", false
+			if !found {
+				first = realm
+				found = true
 			}
-
-			return name, rest[1:], true
-		default:
-			end++
 		}
 	}
 
-	return "", "", false
+	return first, found
+}
+
+// realmsInLine yields the realm of each challenge on one header line.
+//
+// RFC 9110 section 11.6.1 separates challenges with the same comma as their
+// parameters. A word with no '=' after it is a scheme, and is skipped. The scan
+// stops at the first malformed parameter.
+//
+// Parameters:
+//   - line: header text without a line feed.
+//
+// Returns:
+//   - [iter.Seq]: realm values in order, without surrounding quotes.
+func realmsInLine(line string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		rest := line
+
+		for {
+			rest = strings.TrimLeft(rest, paramSepChars)
+
+			end := strings.IndexAny(rest, nameTerminators)
+			if end <= 0 {
+				return
+			}
+
+			name := rest[:end]
+
+			rest = strings.TrimLeft(rest[end:], " \t")
+
+			input, isParam := strings.CutPrefix(rest, "=")
+			if !isParam {
+				continue
+			}
+
+			value, afterValue, ok := cutParamValue(input)
+			if !ok {
+				return
+			}
+
+			if strings.EqualFold(name, paramRealm) && !yield(value) {
+				return
+			}
+
+			rest = afterValue
+		}
+	}
 }
 
 // cutParamValue reads a quoted or token auth-param value.
