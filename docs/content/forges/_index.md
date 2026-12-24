@@ -161,10 +161,12 @@ Set `oauthClientSecret` too if the host issues one. Endpoint values may be relat
 The forge family decides the endpoints, the scopes, and which grants are offered. It is worked out for each request, in this order:
 
 1. **A known hostname.** `github.com`, `gist.github.com`, `gitlab.com`, `gitlab.freedesktop.org`, `gitlab.gnome.org`, `code.videolan.org`, `salsa.debian.org`, `gitlab.haskell.org`, `gitlab.alpinelinux.org`, `codebase.helmholtz.cloud`, `invent.kde.org`, `gitea.com`, `codeberg.org`, `bitbucket.org`, and every host under `googlesource.com`.
-2. **A hostname prefix.** `gitlab.` is GitLab, `gitea.` is Gitea, `forgejo.` is Forgejo, and `github.` is GitHub Enterprise Server.
-3. **The `WWW-Authenticate` realm** the server sent: `GitLab`, `Gitea`, `Forgejo`, or `GitHub`.
+2. **The `WWW-Authenticate` realm** the server sent: `GitLab`, `Gitea`, `Forgejo`, or `GitHub`. Forgejo sends `Gitea`, so a `forgejo.` hostname with that realm is still Forgejo.
+3. **A hostname prefix.** `gitlab.` is GitLab, `gitea.` is Gitea, `forgejo.` is Forgejo, and `github.` is GitHub Enterprise Server.
 
 A host that matches none of these is unrecognized, and is configured as described under [Anything else](#anything-else).
+
+Git passes on the realm after the server asks for a sign-in. A request you type by hand has none, so add a line such as `wwwauth[]=Basic realm="Gitea"` to test a host that is recognized by its realm.
 
 Being known means this helper knows the host's family and endpoints. It does not mean an application ships for it.
 

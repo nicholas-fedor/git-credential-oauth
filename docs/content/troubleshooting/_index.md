@@ -155,6 +155,18 @@ The server's answer to `--device` could send you to a different server, so the h
 - **The sign-in page is not a plain https URL.** The address is missing or uses `http`. It could also contain a user name, or a character a URL cannot hold, such as a space. The forge has to correct it.
 - **The code may hold only letters, digits, and hyphens.** A code with other text could name another address. If your forge does issue such codes, setting `oauthDeviceAuthURL` to a full URL allows them.
 
+### `authorization error: "server_error"`
+
+The server could not complete the sign-in. On Gitea and Forgejo, the address bar of the sign-in tab gives the reason after `error_description=`.
+
+If the reason is `a+grant+exists+with+different+scope`, you approved the application earlier with other scopes. Forgejo, and Gitea before 28.1, refuse a sign-in that asks for different ones. The scopes change when you edit `oauthScopes`, or when an update to this helper classifies the host as another family. Revoke the earlier approval:
+
+1. Open `https://<host>/user/settings/applications`.
+2. Under **Authorized OAuth2 Applications**, revoke the application.
+3. Run the command again and approve the sign-in.
+
+For any other reason, revoking the approval does not help. The cause is on the server, so check its log or ask its administrator.
+
 ### The forge shows an error instead of a consent page
 
 - **The redirect URI is wrong or not registered.** Register exactly `http://127.0.0.1`, with no port or path. Forges accept any port on a loopback address.

@@ -46,7 +46,7 @@ func FuzzParseChallenge(f *testing.F) {
 		}
 
 		// A known realm wins over an unknown one regardless of order.
-		if knownRealm(realm) {
+		if realmKind(realm) != KindUnknown {
 			return
 		}
 

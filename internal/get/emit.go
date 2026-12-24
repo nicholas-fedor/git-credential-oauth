@@ -18,14 +18,13 @@ const bearerValue = "Bearer"
 
 // emit builds an ordered credential response from a token.
 //
-// capability[] is emitted only when git offered authtype. Bearer is used
-// only when that offer, opts.UseBearer, and SupportsBearer all hold.
+// capability[] is emitted only when git offered authtype. Bearer also needs
+// opts.UseBearer and a forge that accepts it.
 // password_expiry_utc is expiry minus margin, never before now.
 //
 // Parameters:
 //   - req: git credential request. Capability gates authtype.
-//   - detected: host classification. SupportsBearer and DefaultUsername are
-//     used.
+//   - detected: host classification, for Bearer support and the default username.
 //   - token: acquired token.
 //   - opts: bearer option.
 //   - now: clock used to clamp expiry.
@@ -48,7 +47,7 @@ func emit(
 		response.Add(credential.Capability, credential.Authtype)
 	}
 
-	if opts.UseBearer && detected.SupportsBearer() && offered {
+	if opts.UseBearer && detected.Kind.SupportsBearerToken() && offered {
 		response.Add(credential.Authtype, bearerValue)
 		response.Add(credential.Credential, token.AccessToken)
 	} else {

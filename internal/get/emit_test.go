@@ -60,7 +60,7 @@ func TestEmitExpiryClamp(t *testing.T) {
 
 			got := emit(
 				baseRequest(),
-				detectedFor(forge.KindGitHub, "github.com"),
+				forge.Detected{Kind: forge.KindGitHub, Host: "github.com"},
 				tokenAt(tt.expiry),
 				Options{},
 				now,
@@ -185,11 +185,7 @@ func TestEmitAuthtypeAndBearer(t *testing.T) {
 			req := baseRequest()
 			req.Username = tt.username
 			req.Capability = tt.capability
-			detected := detectedFor(tt.kind, tt.host)
-
-			if tt.useBearer && detected.SupportsBearer() != (tt.kind == forge.KindGitea) {
-				t.Fatalf("SupportsBearer() = %v", detected.SupportsBearer())
-			}
+			detected := forge.Detected{Kind: tt.kind, Host: tt.host}
 
 			got := emit(req, detected, token, Options{UseBearer: tt.useBearer}, now, DefaultExpiryMargin)
 			if !reflect.DeepEqual(tt.want, got.Pairs()) {
@@ -207,7 +203,7 @@ func TestEmitRefreshOmission(t *testing.T) {
 	token.AccessToken = "access-token"
 	got := emit(
 		baseRequest(),
-		detectedFor(forge.KindGitHub, "github.com"),
+		forge.Detected{Kind: forge.KindGitHub, Host: "github.com"},
 		token,
 		Options{},
 		time.Now(),
@@ -215,15 +211,6 @@ func TestEmitRefreshOmission(t *testing.T) {
 	)
 	if _, found := pairValue(got, credential.OAuthRefreshToken); found {
 		t.Fatal("oauth_refresh_token emitted")
-	}
-}
-
-// detectedFor builds a Detected value without a live registry.
-func detectedFor(kind forge.Kind, host string) forge.Detected {
-	return forge.Detected{
-		Kind:  kind,
-		Host:  host,
-		Realm: "",
 	}
 }
 

@@ -56,7 +56,7 @@ func ParseChallenge(header string) (string, bool) {
 			continue
 		}
 
-		if knownRealm(realm) {
+		if realmKind(realm) != KindUnknown {
 			return realm, true
 		}
 
@@ -71,24 +71,6 @@ func ParseChallenge(header string) (string, bool) {
 	}
 
 	return first, true
-}
-
-// knownRealm reports whether realm is a forge name Detect understands.
-//
-// Matching is exact. realm="NotGitLab" is not GitLab.
-//
-// Parameters:
-//   - realm: realm parameter from one challenge.
-//
-// Returns:
-//   - bool: true for GitLab, Gitea, Forgejo, and GitHub.
-func knownRealm(realm string) bool {
-	switch realm {
-	case realmGitLab, realmGitea, realmForgejo, realmGitHub:
-		return true
-	default:
-		return false
-	}
 }
 
 // realmFromChallenge returns the realm on one challenge line.

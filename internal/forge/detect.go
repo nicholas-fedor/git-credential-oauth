@@ -18,10 +18,8 @@ const (
 
 // Detect classifies a Git host.
 //
-// Order is registry Lookup, then subdomain prefix, then the realm from
-// ParseChallenge. github.com and gitea.com match the github. and gitea.
-// prefixes, so a registry hit is required to keep them off the self-hosted path.
-// An unknown github.example.com host is GitHub Enterprise.
+// The registry decides first, then the realm from [ParseChallenge], then the
+// hostname prefix.
 //
 // Parameters:
 //   - reg: host registry. A nil registry is treated as a miss.
@@ -29,24 +27,23 @@ const (
 //   - wwwAuth: WWW-Authenticate header, possibly with several challenges.
 //
 // Returns:
-//   - detected: kind, host, and realm. The host is in lowercase and without port
-//     443.
+//   - detected: kind and host. The host is in lowercase and without port 443.
 func Detect(reg Registry, host, wwwAuth string) Detected {
 	host = canonicalHost(host)
 
 	realm, _ := ParseChallenge(wwwAuth)
 
 	return Detected{
-		Kind:  detectKind(reg, host, realm),
-		Host:  host,
-		Realm: realm,
+		Kind: detectKind(reg, host, realm),
+		Host: host,
 	}
 }
 
 // detectKind applies the detection order and returns the forge kind.
 //
-// Registry hits win over prefix and realm matches so public apex hosts are
-// not classified as self-hosted.
+// The registry comes first because github.com and gitea.com also match the
+// self-hosted github. and gitea. prefixes. A known realm wins over the prefix,
+// because the server states its family and the name is only a guess.
 //
 // Parameters:
 //   - reg: host registry. Nil is a miss.
@@ -56,16 +53,18 @@ func Detect(reg Registry, host, wwwAuth string) Detected {
 // Returns:
 //   - Kind: detected forge family, or KindUnknown.
 func detectKind(reg Registry, host, realm string) Kind {
-	// Registry wins so public apex hosts are not prefix hits.
 	if kind, found := registryKind(reg, host); found {
 		return kind
 	}
 
-	if kind, found := prefixKind(host); found {
-		return kind
+	named, sent := prefixKind(host), realmKind(realm)
+
+	// Forgejo sends the Gitea realm, so a forgejo. name says more than the realm.
+	if sent == KindUnknown || (sent == KindGitea && named == KindForgejo) {
+		return named
 	}
 
-	return realmKind(realm)
+	return sent
 }
 
 // registryKind returns the kind stored for host.
@@ -92,27 +91,26 @@ func registryKind(reg Registry, host string) (Kind, bool) {
 
 // prefixKind maps a subdomain prefix to a kind.
 //
-// The github. prefix is GitHub Enterprise, not public GitHub. gitea.com is
-// also a prefix match; callers must consult the registry first.
+// The github. prefix is GitHub Enterprise, not public GitHub, so callers must
+// consult the registry first.
 //
 // Parameters:
 //   - host: Git hostname, compared as given.
 //
 // Returns:
-//   - Kind: prefix kind when one matches.
-//   - bool: true when a prefix matches.
-func prefixKind(host string) (Kind, bool) {
+//   - Kind: prefix kind when one matches, or KindUnknown.
+func prefixKind(host string) Kind {
 	switch {
 	case strings.HasPrefix(host, prefixGitLab):
-		return KindGitLab, true
+		return KindGitLab
 	case strings.HasPrefix(host, prefixGitea):
-		return KindGitea, true
+		return KindGitea
 	case strings.HasPrefix(host, prefixForgejo):
-		return KindForgejo, true
+		return KindForgejo
 	case strings.HasPrefix(host, prefixGitHub):
-		return KindGitHubEnterprise, true
+		return KindGitHubEnterprise
 	default:
-		return KindUnknown, false
+		return KindUnknown
 	}
 }
 

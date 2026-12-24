@@ -162,6 +162,7 @@ var kindProfiles = [kindCount]kindProfile{
 	},
 	KindBitbucket: {
 		setup:  setupBitbucket,
+		bearer: true,
 		secret: secretRequired,
 	},
 	KindGoogleSource: {
@@ -248,11 +249,8 @@ func (k Kind) Sum() int {
 
 // SupportsBearerToken reports whether the family accepts a Bearer credential.
 //
-// This is the kind half of the answer. A host or realm can also enable it, so
-// the caller has to consult those before deciding.
-//
 // Returns:
-//   - bool: true when tokens for this family can be sent as Bearer.
+//   - bool: true for Gitea, Forgejo, Bitbucket, and Google Source.
 func (k Kind) SupportsBearerToken() bool {
 	return k.profile().bearer
 }
