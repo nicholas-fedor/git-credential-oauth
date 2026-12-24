@@ -144,7 +144,6 @@ func TestAcquireDeviceGrant(t *testing.T) {
 
 		token, err := acq.Acquire(t.Context(), cfg, oauth.Input{
 			Device:         true,
-			DeviceFlow:     true,
 			SecretRequired: true,
 		})
 		require.NoError(t, err)
@@ -169,8 +168,7 @@ func TestAcquirePromptDeviceError(t *testing.T) {
 	}
 
 	_, err := acq.Acquire(t.Context(), oauthConfig(server), oauth.Input{
-		Device:     true,
-		DeviceFlow: true,
+		Device: true,
 	})
 	require.ErrorIs(t, err, promptErr)
 	assert.Nil(t, script.grant("urn:ietf:params:oauth:grant-type:device_code"))
@@ -182,7 +180,6 @@ func TestAcquireDeviceUnsupported(t *testing.T) {
 	prompter := mockOauth.NewMockPrompter(t)
 	doer := mockOauth.NewMockDoer(t)
 	cfg := baseConfig()
-	cfg.Endpoint.DeviceAuthURL = "https://example.com/device"
 	cfg.Endpoint.TokenURL = "https://example.com/token"
 	acq := &oauth.ConfigAcquirer{
 		Prompter: prompter,
@@ -190,8 +187,7 @@ func TestAcquireDeviceUnsupported(t *testing.T) {
 	}
 
 	_, err := acq.Acquire(t.Context(), cfg, oauth.Input{
-		Device:     true,
-		DeviceFlow: false,
+		Device: true,
 	})
 	require.ErrorIs(t, err, oauth.ErrDeviceUnsupported)
 	prompter.AssertNotCalled(
@@ -282,10 +278,12 @@ func TestAcquireNilLoggerRefreshFailure(t *testing.T) {
 		Prompter: prompter,
 	}
 
-	_, err := acq.Acquire(t.Context(), oauthConfig(server), oauth.Input{
+	cfg := oauthConfig(server)
+	cfg.Endpoint.DeviceAuthURL = ""
+
+	_, err := acq.Acquire(t.Context(), cfg, oauth.Input{
 		RefreshToken: "stale-refresh",
 		Device:       true,
-		DeviceFlow:   false,
 	})
 	require.ErrorIs(t, err, oauth.ErrDeviceUnsupported)
 	prompter.AssertNotCalled(

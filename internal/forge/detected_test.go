@@ -9,52 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// TestDefaultUsernameIsTheBitbucketTokenNameOnlyForBitbucket covers the
-// username placeholder.
-//
-// Bitbucket accepts an OAuth token over HTTPS only with the literal username
-// x-token-auth. Every other forge ignores the username, and oauth2 is a
-// placeholder rather than an account name.
-func TestDefaultUsernameIsTheBitbucketTokenNameOnlyForBitbucket(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		host string
-		want string
-	}{
-		{host: "bitbucket.org", want: "x-token-auth"},
-		{host: "github.com", want: "oauth2"},
-		{host: "gitlab.com", want: "oauth2"},
-		{host: "bitbucket.example.com", want: "oauth2"},
-		{host: "", want: "oauth2"},
-	}
-
-	for _, tt := range tests {
-		got := Detected{Host: tt.host, Kind: KindBitbucket}.DefaultUsername()
-		assert.Equal(t, tt.want, got, "host %q", tt.host)
-	}
-}
-
-// TestLoginHintParamFollowsTheFamily checks the account preselection key.
-func TestLoginHintParamFollowsTheFamily(t *testing.T) {
-	t.Parallel()
-
-	want := map[Kind]string{
-		KindUnknown:          "",
-		KindGitHub:           "login",
-		KindGitHubEnterprise: "login",
-		KindGitLab:           "",
-		KindGitea:            "",
-		KindForgejo:          "",
-		KindBitbucket:        "",
-		KindGoogleSource:     "login_hint",
-	}
-
-	for kind, param := range want {
-		assert.Equal(t, param, Detected{Kind: kind}.LoginHintParam(), "kind %s", kind)
-	}
-}
-
 // TestConfigKeyHintForEveryShape pins the three sentence shapes.
 func TestConfigKeyHintForEveryShape(t *testing.T) {
 	t.Parallel()
@@ -75,7 +29,7 @@ func TestConfigKeyHintForEveryShape(t *testing.T) {
 				" and credential.https://git.example.com.oauthClientSecret.",
 		},
 		{
-			kind: KindForgejo,
+			kind: KindGitea,
 			want: "Set Git config keys credential.https://git.example.com.oauthClientId," +
 				" credential.https://git.example.com.oauthAuthURL," +
 				" and credential.https://git.example.com.oauthTokenURL.",

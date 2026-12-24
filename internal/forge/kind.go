@@ -3,7 +3,12 @@
 
 package forge
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+
+	"golang.org/x/oauth2"
+)
 
 // Kind identifies a Git hosting forge family.
 //
@@ -18,6 +23,20 @@ type setupHint uint8
 // secretUse says what a family does with an application's client secret.
 type secretUse uint8
 
+// endpointPaths are the OAuth endpoints of a self-hosted family, as paths under
+// the Git remote root.
+type endpointPaths struct {
+	// authorize is the page where a user approves a sign-in.
+	authorize string
+
+	// token is the token endpoint.
+	token string
+
+	// device is the device authorization endpoint, or empty when the family has no
+	// device grant.
+	device string
+}
+
 // kindProfile holds what distinguishes one forge family from another.
 //
 // A zero field is the default, so a family that behaves like the others needs
@@ -26,8 +45,23 @@ type kindProfile struct {
 	// loginHint is the authorization-URL query key for a username hint.
 	loginHint string
 
+	// username is the Git username the family needs beside a token. It is empty for
+	// a family that ignores the username.
+	username string
+
+	// clientID is the application the family's servers register for this helper
+	// themselves. It is empty when an operator has to register one.
+	clientID string
+
+	// paths locate the endpoints. They are empty for a family that cannot be
+	// deployed off the vendor cloud.
+	paths endpointPaths
+
 	// scopes are the access Git needs, in the family's own scope names.
 	scopes []string
+
+	// authStyle is how a client identifies itself to the token endpoint.
+	authStyle oauth2.AuthStyle
 
 	// setup selects the registration guidance for the family.
 	setup setupHint
@@ -35,24 +69,9 @@ type kindProfile struct {
 	// bearer marks families whose tokens can be sent as a Bearer credential.
 	bearer bool
 
-	// publicClientID marks families whose servers register an application for
-	// this helper themselves, so an instance works before an operator registers
-	// anything.
-	publicClientID bool
-
 	// secret says whether the family's application comes with a client secret, and
 	// whether the browser grant can do without it.
 	secret secretUse
-
-	// giteaLayout marks families that use the Gitea endpoint paths and the
-	// colon-separated scope names rather than GitLab's underscore form.
-	giteaLayout bool
-
-	// selfHosted marks families that can be deployed off the vendor cloud.
-	selfHosted bool
-
-	// device marks families that support the device authorization grant.
-	device bool
 }
 
 const (
@@ -68,11 +87,8 @@ const (
 	// KindGitLab is a self-hosted or public GitLab instance.
 	KindGitLab
 
-	// KindGitea is a Gitea host.
+	// KindGitea is a Gitea or Forgejo host.
 	KindGitea
-
-	// KindForgejo is a Forgejo host.
-	KindForgejo
 
 	// KindBitbucket is the public bitbucket.org host.
 	KindBitbucket
@@ -123,10 +139,8 @@ const (
 
 // kindProfiles holds every fact that differs between forge families.
 //
-// Keeping these together is what makes adding a family a one-line change.
-// Scattering them across per-behavior switches meant that each new kind had to
-// be added in seven places, and a switch whose default arm repeated its own
-// tail would lint clean while routing the new kind to the wrong behavior.
+// Keeping these together makes adding a family one entry, and leaves no switch
+// elsewhere that could give a new family the wrong behavior.
 //
 // Index is the Kind value, so a missing entry fails the table test rather than
 // silently defaulting.
@@ -141,38 +155,42 @@ var kindProfiles = [kindCount]kindProfile{
 		secret:    secretRequired,
 	},
 	KindGitHubEnterprise: {
-		loginHint:  loginParamGitHub,
-		scopes:     []string{scopeRepo, scopeGist, scopeWorkflow},
-		setup:      setupGitHubEnterprise,
-		secret:     secretRequired,
-		selfHosted: true,
-		device:     true,
+		loginHint: loginParamGitHub,
+		scopes:    []string{scopeRepo, scopeGist, scopeWorkflow},
+		setup:     setupGitHubEnterprise,
+		secret:    secretRequired,
+		paths: endpointPaths{
+			authorize: pathOAuthAuthorize,
+			token:     pathOAuthAccessToken,
+			device:    pathGitHubDevice,
+		},
 	},
 	KindGitLab: {
-		scopes:     []string{scopeReadRepository, scopeWriteRepository},
-		setup:      setupGitLab,
-		selfHosted: true,
-		device:     true,
+		scopes: []string{scopeReadRepository, scopeWriteRepository},
+		setup:  setupGitLab,
+		paths: endpointPaths{
+			authorize: pathGitLabAuthorize,
+			token:     pathGitLabToken,
+			device:    pathGitLabDevice,
+		},
 	},
 	KindGitea: {
-		scopes:         []string{scopeReadRepoColon, scopeWriteRepoColon},
-		bearer:         true,
-		publicClientID: true,
-		giteaLayout:    true,
-		selfHosted:     true,
-	},
-	KindForgejo: {
-		scopes:         []string{scopeReadRepoColon, scopeWriteRepoColon},
-		bearer:         true,
-		publicClientID: true,
-		giteaLayout:    true,
-		selfHosted:     true,
+		clientID: universalGiteaClientID,
+		scopes:   []string{scopeReadRepoColon, scopeWriteRepoColon},
+		bearer:   true,
+		paths: endpointPaths{
+			authorize: pathOAuthAuthorize,
+			token:     pathOAuthAccessToken,
+			device:    "",
+		},
+		authStyle: oauth2.AuthStyleInParams,
 	},
 	KindBitbucket: {
-		scopes: []string{scopeBitbucketRepo, scopeBitbucketWrite},
-		setup:  setupBitbucket,
-		bearer: true,
-		secret: secretRequired,
+		username: usernameTokenAuth,
+		scopes:   []string{scopeBitbucketRepo, scopeBitbucketWrite},
+		setup:    setupBitbucket,
+		bearer:   true,
+		secret:   secretRequired,
 	},
 	KindGoogleSource: {
 		loginHint: loginParamGoogle,
@@ -184,18 +202,27 @@ var kindProfiles = [kindCount]kindProfile{
 }
 
 // kindNames holds the identifier name of every declared kind, indexed by value.
-//
-// Index 0 holds the empty string, which doubles as the name for any value
-// outside the declared range.
 var kindNames = [kindCount]string{
 	KindUnknown:          "KindUnknown",
 	KindGitHub:           "KindGitHub",
 	KindGitHubEnterprise: "KindGitHubEnterprise",
 	KindGitLab:           "KindGitLab",
 	KindGitea:            "KindGitea",
-	KindForgejo:          "KindForgejo",
 	KindBitbucket:        "KindBitbucket",
 	KindGoogleSource:     "KindGoogleSource",
+}
+
+// DefaultUsername returns the Git username to emit when the caller omitted one.
+//
+// Returns:
+//   - string: x-token-auth for Bitbucket, otherwise the placeholder oauth2.
+func (k Kind) DefaultUsername() string {
+	username := k.profile().username
+	if username == "" {
+		return usernameCredentialOAuth2
+	}
+
+	return username
 }
 
 // IsSelfHosted reports whether endpoints can be derived for the family.
@@ -207,7 +234,7 @@ var kindNames = [kindCount]string{
 // Returns:
 //   - bool: true for a self-hosted family.
 func (k Kind) IsSelfHosted() bool {
-	return k.profile().selfHosted
+	return k.profile().paths.authorize != ""
 }
 
 // LoginHintParam returns the authorization-URL query key for a username hint.
@@ -219,17 +246,6 @@ func (k Kind) IsSelfHosted() bool {
 //   - string: query key, or an empty string when the family takes no hint.
 func (k Kind) LoginHintParam() string {
 	return k.profile().loginHint
-}
-
-// NeedsClientSecret reports whether the forge refuses the browser grant without
-// the application's client secret.
-//
-// The device grant is not covered: GitHub accepts it with the client ID alone.
-//
-// Returns:
-//   - bool: true for GitHub, GitHub Enterprise, and Bitbucket.
-func (k Kind) NeedsClientSecret() bool {
-	return k.profile().secret == secretRequired
 }
 
 // String returns the identifier name of the kind.
@@ -260,38 +276,9 @@ func (k Kind) Sum() int {
 // SupportsBearerToken reports whether the family accepts a Bearer credential.
 //
 // Returns:
-//   - bool: true for Gitea, Forgejo, Bitbucket, and Google Source.
+//   - bool: true for Gitea, Bitbucket, and Google Source.
 func (k Kind) SupportsBearerToken() bool {
 	return k.profile().bearer
-}
-
-// SupportsDeviceFlow reports whether the family implements the device grant.
-//
-// Returns:
-//   - bool: true for GitLab and GitHub Enterprise.
-func (k Kind) SupportsDeviceFlow() bool {
-	return k.profile().device
-}
-
-// UsesGiteaLayout reports whether the family follows the Gitea endpoint paths
-// and colon-separated scope names.
-//
-// Returns:
-//   - bool: true for Gitea and Forgejo.
-func (k Kind) UsesGiteaLayout() bool {
-	return k.profile().giteaLayout
-}
-
-// UsesPublicClientID reports whether the family's servers register an
-// application for this helper themselves.
-//
-// An instance of such a family can start an authorization before an operator
-// has registered anything.
-//
-// Returns:
-//   - bool: true for Gitea and Forgejo.
-func (k Kind) UsesPublicClientID() bool {
-	return k.profile().publicClientID
 }
 
 // profile returns the facts recorded for k.
@@ -310,4 +297,32 @@ func (k Kind) profile() kindProfile {
 	}
 
 	return kindProfiles[k]
+}
+
+// endpointAt returns the endpoints of a server.
+//
+// The token sign-in style is left at its zero value, because it does not depend
+// on the server.
+//
+// Parameters:
+//   - root: absolute Git remote root. A trailing slash is ignored.
+//
+// Returns:
+//   - oauth2.Endpoint: endpoints under root. The device URL is empty for a family
+//     without a device grant.
+func (p endpointPaths) endpointAt(root string) oauth2.Endpoint {
+	root = strings.TrimRight(root, "/")
+
+	endpoint := oauth2.Endpoint{
+		AuthURL:       root + p.authorize,
+		DeviceAuthURL: "",
+		TokenURL:      root + p.token,
+		AuthStyle:     oauth2.AuthStyleAutoDetect,
+	}
+
+	if p.device != "" {
+		endpoint.DeviceAuthURL = root + p.device
+	}
+
+	return endpoint
 }

@@ -10,26 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/endpoints"
 )
-
-// TestNewRegistersEveryBuiltinHost checks the built-in table is complete.
-//
-// builtinHostCount is a compile-time size the code maintains, so a host added
-// to the table without bumping it would silently be missing.
-func TestNewRegistersEveryBuiltinHost(t *testing.T) {
-	t.Parallel()
-
-	table := New()
-	require.NotNil(t, table)
-
-	hosts := table.Hosts()
-	assert.Len(t, hosts, builtinHostCount, "host count matches the declared constant")
-	assert.True(t, slices.IsSorted(hosts), "host list is sorted")
-	assert.NotContains(t, hosts, "", "no empty host name")
-}
 
 // TestNewIsHTTPSEverywhere checks no public endpoint uses cleartext.
 //
@@ -108,23 +89,6 @@ func TestNewShipsNoApplicationOfItsOwn(t *testing.T) {
 	}
 }
 
-// TestServerRegisteredHostsAreGiteaLayout checks why those hosts have an ID.
-//
-// The shared ID only exists on servers that register it, which are the Gitea
-// and Forgejo families. Giving it to any other family would send a client ID
-// the forge has never heard of.
-func TestServerRegisteredHostsAreGiteaLayout(t *testing.T) {
-	t.Parallel()
-
-	table := New()
-
-	for _, host := range serverRegisteredHosts {
-		client, ok := table.Lookup(host)
-		require.True(t, ok, "host %q must be registered", host)
-		assert.True(t, client.Kind.UsesPublicClientID(), "host %q family", host)
-	}
-}
-
 // TestNewEnablesPKCEForEveryHost checks the S256 requirement holds broadly.
 //
 // This is a public client with no secret to protect, so RFC 9700 section 2.1.1
@@ -144,8 +108,8 @@ func TestNewEnablesPKCEForEveryHost(t *testing.T) {
 // TestLookupComparesServers checks every spelling of one server is found, and
 // that a name resembling a registered one is not.
 //
-// A registry hit must beat the subdomain-prefix path, so github.com and
-// gitea.com cannot be treated as self-hosted.
+// A registry hit must beat the subdomain-prefix path, so github.com cannot be
+// treated as GitHub Enterprise.
 func TestLookupComparesServers(t *testing.T) {
 	t.Parallel()
 
@@ -188,7 +152,7 @@ func TestLookupSharesOneGoogleSourceClient(t *testing.T) {
 		require.True(t, ok, "host %q", host)
 		assert.Equal(t, canonicalHost(host), client.Host)
 		assert.Equal(t, KindGoogleSource, client.Kind)
-		assert.Equal(t, endpoints.Google, client.Endpoint)
+		assert.Equal(t, googleClient().Endpoint, client.Endpoint)
 		assert.Equal(t, KindGoogleSource.profile().scopes, client.Scopes)
 	}
 
@@ -264,26 +228,6 @@ func TestWithReplacesExistingHost(t *testing.T) {
 	assert.Len(t, replaced.Hosts(), len(base.Hosts()), "no duplicate host")
 }
 
-// TestSelfHostedMatchesKind covers the registry classification.
-func TestSelfHostedMatchesKind(t *testing.T) {
-	t.Parallel()
-
-	table := New()
-
-	selfHosted := []Kind{KindGitHubEnterprise, KindGitLab, KindGitea, KindForgejo}
-	hosted := []Kind{KindUnknown, KindGitHub, KindBitbucket, KindGoogleSource}
-
-	for _, kind := range selfHosted {
-		assert.True(t, table.SelfHosted(kind), "%s is self-hosted", kind)
-		assert.True(t, kind.IsSelfHosted(), "%s IsSelfHosted", kind)
-	}
-
-	for _, kind := range hosted {
-		assert.False(t, table.SelfHosted(kind), "%s is not self-hosted", kind)
-		assert.False(t, kind.IsSelfHosted(), "%s IsSelfHosted", kind)
-	}
-}
-
 // TestGitHubClientWaitsForOperatorKeys checks the GitHub entries are
 // deliberately unusable until an operator supplies their own application.
 //
@@ -306,7 +250,7 @@ func TestGitHubClientWaitsForOperatorKeys(t *testing.T) {
 		// must still be present or the failure would be unexplained.
 		assert.NotEmpty(t, client.Endpoint.AuthURL, "host %q needs an auth URL", host)
 		assert.NotEmpty(t, client.Endpoint.TokenURL, "host %q needs a token URL", host)
-		assert.True(t, client.DeviceFlow, "host %q must support the device grant", host)
+		assert.NotEmpty(t, client.Endpoint.DeviceAuthURL, "host %q must support the device grant", host)
 	}
 }
 
@@ -372,7 +316,7 @@ func TestKindStringForUndeclaredValue(t *testing.T) {
 	assert.Contains(t, negative.String(), "-1")
 
 	tooLarge := Kind(kindCount)
-	assert.Contains(t, tooLarge.String(), "8")
+	assert.Contains(t, tooLarge.String(), "7")
 }
 
 // TestKindSumBoundsEveryConstant checks the checksum helper is a real bound.
@@ -385,16 +329,4 @@ func TestKindSumBoundsEveryConstant(t *testing.T) {
 	for kind := KindUnknown; int(kind) < kindCount; kind++ {
 		assert.Less(t, int(kind), sum, "kind %s is inside the bound", kind)
 	}
-}
-
-// TestClientEndpointAuthStyle is a compile-time style check that a derived
-// client carries a usable auth style rather than the zero value.
-func TestDerivedClientCarriesAuthStyle(t *testing.T) {
-	t.Parallel()
-
-	gitea, err := Derive(KindGitea, "https://git.example.com")
-	require.NoError(t, err)
-	assert.Equal(t, oauth2.AuthStyleInParams, gitea.Endpoint.AuthStyle)
-	assert.True(t, gitea.PKCE)
-	assert.False(t, gitea.DeviceFlow)
 }

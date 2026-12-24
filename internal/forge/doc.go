@@ -3,7 +3,7 @@
 
 // Package forge describes Git hosting forges and their OAuth applications.
 //
-// A Kind identifies a forge family, such as GitHub Enterprise or Forgejo, and
+// A Kind identifies a forge family, such as GitHub Enterprise or GitLab, and
 // a Client carries the registered application for one host. Self-hosted
 // families derive their endpoints from the Git remote root, while public hosts
 // are looked up in a Registry of built-in clients. Detection reads the

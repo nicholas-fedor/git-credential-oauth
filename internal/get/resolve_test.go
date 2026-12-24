@@ -309,7 +309,6 @@ func TestResolveCompletesABuiltInHostFromOverrides(t *testing.T) {
 		RefreshToken:   "refresh",
 		AuthOptions:    []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("login", "octocat")},
 		Device:         true,
-		DeviceFlow:     true,
 		PKCE:           true,
 		SecretRequired: true,
 	}, got.Input)
@@ -375,7 +374,7 @@ func TestResolveMarksAConfiguredDeviceHost(t *testing.T) {
 				DeviceAuthURLFound: true,
 			})
 			require.NoError(t, err)
-			assert.True(t, got.Input.DeviceFlow)
+			assert.NotEmpty(t, got.Config.Endpoint.DeviceAuthURL)
 			assert.Equal(t, tt.want, got.Input.DeviceHostConfigured)
 		})
 	}
@@ -605,7 +604,7 @@ func TestApplyEndpointOverrides(t *testing.T) {
 		TokenURL:      "https://git.example.com/t",
 		DeviceAuthURL: "https://git.example.com/d",
 		AuthStyle:     oauth2.AuthStyleInParams,
-	}, DeviceFlow: true}
+	}}
 
 	got, err := applyEndpointOverrides(base, gitURL, configOverrides{
 		AuthURL:            "/oauth/authorize",
@@ -620,7 +619,6 @@ func TestApplyEndpointOverrides(t *testing.T) {
 	assert.Equal(t, "https://git.example.com/oauth/authorize", got.Endpoint.AuthURL, "relative to the remote")
 	assert.Equal(t, "https://sso.example.com/token", got.Endpoint.TokenURL, "absolute is kept")
 	assert.Empty(t, got.Endpoint.DeviceAuthURL, "an empty value clears the device endpoint")
-	assert.False(t, got.DeviceFlow, "no device endpoint means no device grant")
 	assert.Equal(t, oauth2.AuthStyleInParams, got.Endpoint.AuthStyle)
 
 	device, err := applyEndpointOverrides(forge.Client{}, gitURL, configOverrides{
@@ -629,7 +627,6 @@ func TestApplyEndpointOverrides(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "https://sso.example.com/device", device.Endpoint.DeviceAuthURL)
-	assert.True(t, device.DeviceFlow, "a configured device endpoint enables the grant")
 
 	for name, overrides := range map[string]configOverrides{
 		"auth":   {AuthURL: "http://evil.example.com/a", AuthURLFound: true},
@@ -751,11 +748,11 @@ func TestLoginHint(t *testing.T) {
 
 	assert.Equal(t,
 		[]oauth2.AuthCodeOption{oauth2.SetAuthURLParam("login", "octocat")},
-		loginHint("octocat", "login"),
+		loginHint("octocat", forge.KindGitHub),
 	)
-	assert.Empty(t, loginHint("", "login"))
-	assert.Empty(t, loginHint("oauth2", "login"))
-	assert.Empty(t, loginHint("octocat", ""))
+	assert.Empty(t, loginHint("", forge.KindGitHub))
+	assert.Empty(t, loginHint("oauth2", forge.KindGitHub))
+	assert.Empty(t, loginHint("octocat", forge.KindGitLab))
 }
 
 // TestOAuthConfigCopiesTheScopes checks the config does not share the slice.
@@ -770,14 +767,13 @@ func TestOAuthConfigCopiesTheScopes(t *testing.T) {
 	assert.Equal(t, "http://127.0.0.1:1", cfg.RedirectURL)
 }
 
-// TestOffendingScopesOnlyFlagsGiteaFamilies covers the scope-shape warning.
-func TestOffendingScopesOnlyFlagsGiteaFamilies(t *testing.T) {
+// TestOffendingScopesOnlyFlagsGitea covers the scope-shape warning.
+func TestOffendingScopesOnlyFlagsGitea(t *testing.T) {
 	t.Parallel()
 
 	scopes := []string{"read_repository", "write:repository", "x-write_repository"}
 
-	assert.Equal(t, []string{"read_repository", "x-write_repository"}, offendingScopes(forge.KindForgejo, scopes))
 	assert.Equal(t, []string{"read_repository", "x-write_repository"}, offendingScopes(forge.KindGitea, scopes))
 	assert.Nil(t, offendingScopes(forge.KindGitLab, scopes))
-	assert.Nil(t, offendingScopes(forge.KindForgejo, []string{"read:repository"}))
+	assert.Nil(t, offendingScopes(forge.KindGitea, []string{"read:repository"}))
 }

@@ -54,7 +54,7 @@ func emit(
 		response.Add(credential.Password, token.AccessToken)
 
 		if req.Username == "" {
-			response.Add(credential.Username, detected.DefaultUsername())
+			response.Add(credential.Username, detected.Kind.DefaultUsername())
 		}
 	}
 

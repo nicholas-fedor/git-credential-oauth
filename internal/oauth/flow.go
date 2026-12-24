@@ -39,7 +39,7 @@ func (a *ConfigAcquirer) Acquire(
 	a.logger().Debug(ctx, "acquiring token",
 		"refresh", in.RefreshToken != "",
 		"device", in.Device,
-		"device_flow", in.DeviceFlow,
+		"device_flow", cfg.Endpoint.DeviceAuthURL != "",
 		"pkce", in.PKCE,
 	)
 

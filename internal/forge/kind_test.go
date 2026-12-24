@@ -9,8 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"golang.org/x/oauth2"
 )
 
 // wantProfile records the expected facts for one family.
@@ -18,16 +16,15 @@ import (
 // The table is written out rather than derived from the code, so a family that
 // changes behavior fails this test instead of silently changing with it.
 type wantProfile struct {
-	loginHint      string
-	scopes         []string
-	kind           Kind
-	selfHosted     bool
-	registration   setupHint
-	bearer         bool
-	publicClientID bool
-	giteaLayout    bool
-	device         bool
-	secret         secretUse
+	loginHint    string
+	username     string
+	clientID     string
+	scopes       []string
+	kind         Kind
+	selfHosted   bool
+	registration setupHint
+	bearer       bool
+	secret       secretUse
 }
 
 // allKinds is the authoritative list of families.
@@ -37,7 +34,6 @@ var allKinds = []Kind{
 	KindGitHubEnterprise,
 	KindGitLab,
 	KindGitea,
-	KindForgejo,
 	KindBitbucket,
 	KindGoogleSource,
 }
@@ -65,11 +61,13 @@ func TestKindProfileFacts(t *testing.T) {
 	want := []wantProfile{
 		{
 			kind:         KindUnknown,
+			username:     "oauth2",
 			loginHint:    "",
 			registration: setupRegister,
 		},
 		{
 			kind:         KindGitHub,
+			username:     "oauth2",
 			loginHint:    loginParamGitHub,
 			scopes:       []string{"repo", "gist", "workflow"},
 			registration: setupGitHub,
@@ -77,38 +75,31 @@ func TestKindProfileFacts(t *testing.T) {
 		},
 		{
 			kind:         KindGitHubEnterprise,
+			username:     "oauth2",
 			loginHint:    loginParamGitHub,
 			scopes:       []string{"repo", "gist", "workflow"},
 			registration: setupGitHubEnterprise,
 			selfHosted:   true,
-			device:       true,
 			secret:       secretRequired,
 		},
 		{
 			kind:         KindGitLab,
+			username:     "oauth2",
 			scopes:       []string{"read_repository", "write_repository"},
 			registration: setupGitLab,
 			selfHosted:   true,
-			device:       true,
 		},
 		{
-			kind:           KindGitea,
-			scopes:         []string{"read:repository", "write:repository"},
-			bearer:         true,
-			publicClientID: true,
-			giteaLayout:    true,
-			selfHosted:     true,
-		},
-		{
-			kind:           KindForgejo,
-			scopes:         []string{"read:repository", "write:repository"},
-			bearer:         true,
-			publicClientID: true,
-			giteaLayout:    true,
-			selfHosted:     true,
+			kind:       KindGitea,
+			username:   "oauth2",
+			clientID:   "a4792ccc-144e-407e-86c9-5e7d8d9c3269",
+			scopes:     []string{"read:repository", "write:repository"},
+			bearer:     true,
+			selfHosted: true,
 		},
 		{
 			kind:         KindBitbucket,
+			username:     "x-token-auth",
 			scopes:       []string{"repository", "repository:write"},
 			registration: setupBitbucket,
 			bearer:       true,
@@ -116,6 +107,7 @@ func TestKindProfileFacts(t *testing.T) {
 		},
 		{
 			kind:         KindGoogleSource,
+			username:     "oauth2",
 			scopes:       []string{"https://www.googleapis.com/auth/gerritcodereview"},
 			loginHint:    loginParamGoogle,
 			registration: setupGoogle,
@@ -136,122 +128,11 @@ func TestKindProfileFacts(t *testing.T) {
 			assert.Equal(t, expected.scopes, profile.scopes, "scopes")
 			assert.Equal(t, expected.registration, profile.setup, "setup guidance")
 			assert.Equal(t, expected.bearer, expected.kind.SupportsBearerToken(), "bearer")
-			assert.Equal(t, expected.publicClientID, expected.kind.UsesPublicClientID(), "public client ID")
-			assert.Equal(t, expected.giteaLayout, expected.kind.UsesGiteaLayout(), "gitea layout")
-			assert.Equal(t, expected.device, expected.kind.SupportsDeviceFlow(), "device grant")
+			assert.Equal(t, expected.clientID, profile.clientID, "server-registered client ID")
 			assert.Equal(t, expected.loginHint, expected.kind.LoginHintParam(), "login hint")
+			assert.Equal(t, expected.username, expected.kind.DefaultUsername(), "username")
 			assert.Equal(t, expected.secret, profile.secret, "client secret")
-			assert.Equal(t, expected.secret == secretRequired, expected.kind.NeedsClientSecret(), "needs the secret")
 		})
-	}
-}
-
-// TestSelfHostedFamiliesAreExactlyTheVendorOnes documents the split.
-//
-// Only these four derive their endpoints from a remote root. Adding another
-// changes which hosts can work without a registered application.
-func TestSelfHostedFamiliesAreExactlyTheVendorOnes(t *testing.T) {
-	t.Parallel()
-
-	var selfHosted []Kind
-
-	for _, kind := range allKinds {
-		if kind.IsSelfHosted() {
-			selfHosted = append(selfHosted, kind)
-		}
-	}
-
-	assert.Equal(t, []Kind{
-		KindGitHubEnterprise,
-		KindGitLab,
-		KindGitea,
-		KindForgejo,
-	}, selfHosted)
-}
-
-// TestPublicClientIDFamiliesShareTheGiteaApplication checks the linkage.
-//
-// A family whose servers register an application for this helper must also use
-// the Gitea layout, because that application only exists on those servers.
-func TestPublicClientIDFamiliesShareTheGiteaApplication(t *testing.T) {
-	t.Parallel()
-
-	for _, kind := range allKinds {
-		if kind.UsesPublicClientID() {
-			assert.True(t, kind.UsesGiteaLayout(),
-				"%s publishes a client ID but does not use the Gitea endpoints", kind)
-		}
-	}
-}
-
-// TestDeviceFlowFamiliesHaveADeviceEndpoint checks the derived endpoint.
-//
-// Advertising the grant without a device endpoint would make a user request
-// device flow and then fail at the token step.
-func TestDeviceFlowFamiliesHaveADeviceEndpoint(t *testing.T) {
-	t.Parallel()
-
-	for _, kind := range allKinds {
-		if !kind.SupportsDeviceFlow() {
-			continue
-		}
-
-		client, err := Derive(kind, "https://git.example.com")
-		require.NoError(t, err, "kind %s", kind)
-		assert.NotEmpty(
-			t, client.Endpoint.DeviceAuthURL,
-			"kind %s advertises a missing device endpoint", kind,
-		)
-	}
-}
-
-// TestFamiliesWithoutDeviceFlowDeriveNoDeviceEndpoint covers the negative case.
-func TestFamiliesWithoutDeviceFlowDeriveNoDeviceEndpoint(t *testing.T) {
-	t.Parallel()
-
-	for _, kind := range allKinds {
-		if kind.SupportsDeviceFlow() || !kind.IsSelfHosted() {
-			continue
-		}
-
-		client, err := Derive(kind, "https://git.example.com")
-		require.NoError(t, err, "kind %s", kind)
-		assert.Empty(t, client.Endpoint.DeviceAuthURL, "kind %s must not offer a device endpoint", kind)
-	}
-}
-
-// TestGiteaLayoutUsesParamsAuthStyle checks where credentials are placed.
-//
-// A Gitea instance rejects client credentials in the query string, so this is
-// a compatibility requirement rather than a preference.
-func TestGiteaLayoutUsesParamsAuthStyle(t *testing.T) {
-	t.Parallel()
-
-	for _, kind := range allKinds {
-		if !kind.UsesGiteaLayout() {
-			continue
-		}
-
-		client, err := Derive(kind, "https://git.example.com")
-		require.NoError(t, err)
-		assert.Equal(t, oauth2.AuthStyleInParams, client.Endpoint.AuthStyle, "kind %s", kind)
-	}
-}
-
-// TestVendorFamiliesLeaveClientIDForTheOperator checks they cannot self-start.
-//
-// Neither GitLab nor GitHub Enterprise has a published application, so the
-// derived client has to be completed from Git config before it can be used.
-func TestVendorFamiliesLeaveClientIDForTheOperator(t *testing.T) {
-	t.Parallel()
-
-	for _, kind := range []Kind{KindGitLab, KindGitHubEnterprise} {
-		client, err := Derive(kind, "https://git.example.com")
-		require.NoError(t, err)
-
-		assert.Empty(t, client.ClientID, "kind %s", kind)
-		assert.Empty(t, client.ClientSecret, "kind %s", kind)
-		assert.True(t, client.PKCE, "kind %s", kind)
 	}
 }
 
@@ -290,8 +171,6 @@ func TestSetupHintSaysWhereToRegisterAndWhatToSet(t *testing.T) {
 			"http://127.0.0.1, Confidential cleared, and the read_repository and " +
 			"write_repository scopes. Then set Git config key " + clientKey + ".",
 		KindGitea: generic + " Then set Git config keys " + clientKey + ", " +
-			urlKeys + ".",
-		KindForgejo: generic + " Then set Git config keys " + clientKey + ", " +
 			urlKeys + ".",
 		KindBitbucket: "Add an OAuth consumer under your Bitbucket workspace " +
 			"settings with callback URL http://127.0.0.1 and repository read and " +
@@ -360,10 +239,6 @@ func TestUndeclaredKindBehavesAsUnknown(t *testing.T) {
 		assert.Equal(t, unknown, kind.profile(), "kind %s", kind)
 		assert.False(t, kind.IsSelfHosted())
 		assert.False(t, kind.SupportsBearerToken())
-		assert.False(t, kind.UsesGiteaLayout())
-		assert.False(t, kind.UsesPublicClientID())
-		assert.False(t, kind.SupportsDeviceFlow())
-		assert.False(t, kind.NeedsClientSecret())
 		assert.Empty(t, kind.LoginHintParam())
 		assert.NotEmpty(t, kind.String(), "an undeclared kind still names itself")
 

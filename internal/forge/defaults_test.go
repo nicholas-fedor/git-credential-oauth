@@ -4,138 +4,96 @@
 package forge
 
 import (
-	"net/url"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
 	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/endpoints"
 )
 
-// TestBuiltinClientsMatchTheDeclaredCount checks the table and constant agree.
-func TestBuiltinClientsMatchTheDeclaredCount(t *testing.T) {
-	t.Parallel()
-
-	clients, err := builtinClients()
-	require.NoError(t, err)
-	assert.Len(t, clients, builtinHostCount)
-
-	seen := map[string]bool{}
-	for _, client := range clients {
-		assert.False(t, seen[client.Host], "host %q is listed twice", client.Host)
-		seen[client.Host] = true
-	}
-}
-
-// TestEveryGitLabHostIsRecognizedAsGitLab covers the hosts without a prefix.
+// TestBuiltinHosts pins every built-in host and its family.
 //
 // Several public GitLab hosts, such as salsa.debian.org, carry no gitlab.
-// prefix, so the table is the only thing that classifies them.
-func TestEveryGitLabHostIsRecognizedAsGitLab(t *testing.T) {
+// prefix, so the table is the only thing that classifies them. A public server
+// of a self-hosted family must get the client any other server of it gets.
+func TestBuiltinHosts(t *testing.T) {
 	t.Parallel()
+
+	want := map[string]Kind{
+		"*.googlesource.com":       KindGoogleSource,
+		"bitbucket.org":            KindBitbucket,
+		"code.videolan.org":        KindGitLab,
+		"codebase.helmholtz.cloud": KindGitLab,
+		"codeberg.org":             KindGitea,
+		"gist.github.com":          KindGitHub,
+		"gitea.com":                KindGitea,
+		"github.com":               KindGitHub,
+		"gitlab.alpinelinux.org":   KindGitLab,
+		"gitlab.com":               KindGitLab,
+		"gitlab.freedesktop.org":   KindGitLab,
+		"gitlab.gnome.org":         KindGitLab,
+		"gitlab.haskell.org":       KindGitLab,
+		"invent.kde.org":           KindGitLab,
+		"salsa.debian.org":         KindGitLab,
+	}
 
 	table := New()
+	require.Equal(t, slices.Sorted(maps.Keys(want)), table.Hosts(), "each host once, sorted")
 
-	for _, host := range gitlabHosts() {
+	for host, kind := range want {
 		client, ok := table.Lookup(host)
 		require.True(t, ok, "host %q", host)
+		assert.Equal(t, kind, client.Kind, "host %q", host)
 
-		assert.Equal(t, KindGitLab, client.Kind, "host %q", host)
-		assert.Equal(t, "https://"+host+"/oauth/token", client.Endpoint.TokenURL, "host %q", host)
-		assert.Equal(t, "https://"+host+"/oauth/authorize_device", client.Endpoint.DeviceAuthURL, "host %q", host)
-		assert.True(t, client.DeviceFlow, "host %q", host)
+		if !kind.IsSelfHosted() {
+			continue
+		}
+
+		derived, err := Derive(kind, "https://"+host)
+		require.NoError(t, err, "host %q", host)
+		assert.Equal(t, derived, client, "host %q", host)
 	}
 }
 
-// TestGitLabEndpointUsesTheLibraryEndpointForGitLabCom covers the shortcut.
-func TestGitLabEndpointUsesTheLibraryEndpointForGitLabCom(t *testing.T) {
+// TestVendorEndpoints pins the endpoints of the hosts that nobody can deploy
+// themselves.
+//
+// Google Source has no device URL, although the library's Google endpoint names
+// one, because Google does not allow the Gerrit scope there.
+func TestVendorEndpoints(t *testing.T) {
 	t.Parallel()
 
-	endpoint, err := gitLabEndpoint("gitlab.com")
-	require.NoError(t, err)
-	assert.Equal(t, endpoints.GitLab, endpoint)
-
-	_, err = gitLabEndpoint("")
-	require.ErrorIs(t, err, errHostEmpty)
-}
-
-// TestReplaceHostKeepsPathAndAuthStyle checks only the host changes.
-func TestReplaceHostKeepsPathAndAuthStyle(t *testing.T) {
-	t.Parallel()
-
-	source := oauth2.Endpoint{
-		AuthURL:   "https://gitlab.com/oauth/authorize",
-		TokenURL:  "https://gitlab.com/oauth/token",
-		AuthStyle: oauth2.AuthStyleInHeader,
+	gitHub := oauth2.Endpoint{
+		AuthURL:       "https://github.com/login/oauth/authorize",
+		DeviceAuthURL: "https://github.com/login/device/code",
+		TokenURL:      "https://github.com/login/oauth/access_token",
+		AuthStyle:     oauth2.AuthStyleAutoDetect,
 	}
 
-	got, err := replaceHost(source, "gitlab.example.com:8443")
-	require.NoError(t, err)
-
-	assert.Equal(t, "https://gitlab.example.com:8443/oauth/authorize", got.AuthURL)
-	assert.Equal(t, "https://gitlab.example.com:8443/oauth/token", got.TokenURL)
-	assert.Empty(t, got.DeviceAuthURL, "an empty device URL stays empty")
-	assert.Equal(t, oauth2.AuthStyleInHeader, got.AuthStyle)
-}
-
-// TestReplaceHostRejectsBadInput covers each URL that can fail.
-func TestReplaceHostRejectsBadInput(t *testing.T) {
-	t.Parallel()
-
-	good := "https://gitlab.com/x"
-
-	tests := []struct {
-		want     error
-		name     string
-		host     string
-		endpoint oauth2.Endpoint
-	}{
-		{name: "empty host", endpoint: oauth2.Endpoint{AuthURL: good}, host: "", want: errHostEmpty},
-		{name: "relative auth URL", endpoint: oauth2.Endpoint{AuthURL: "/x", TokenURL: good}, host: "h", want: errMalformedURL},
-		{name: "relative token URL", endpoint: oauth2.Endpoint{AuthURL: good, TokenURL: "/x"}, host: "h", want: errMalformedURL},
-		{
-			name:     "relative device URL",
-			endpoint: oauth2.Endpoint{AuthURL: good, TokenURL: good, DeviceAuthURL: "/x"},
-			host:     "h",
-			want:     errMalformedURL,
+	want := map[string]oauth2.Endpoint{
+		"github.com":      gitHub,
+		"gist.github.com": gitHub,
+		"bitbucket.org": {
+			AuthURL:       "https://bitbucket.org/site/oauth2/authorize",
+			DeviceAuthURL: "",
+			TokenURL:      "https://bitbucket.org/site/oauth2/access_token",
+			AuthStyle:     oauth2.AuthStyleAutoDetect,
+		},
+		"chromium.googlesource.com": {
+			AuthURL:       "https://accounts.google.com/o/oauth2/auth",
+			DeviceAuthURL: "",
+			TokenURL:      "https://oauth2.googleapis.com/token",
+			AuthStyle:     oauth2.AuthStyleAutoDetect,
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+	table := New()
 
-			_, err := replaceHost(tt.endpoint, tt.host)
-			require.ErrorIs(t, err, tt.want)
-		})
-	}
-}
-
-// TestReplaceHostInURLReportsAParseFailure covers an unparseable URL.
-func TestReplaceHostInURLReportsAParseFailure(t *testing.T) {
-	t.Parallel()
-
-	_, err := replaceHostInURL("https://gitlab.com/%zz", "h")
-	require.Error(t, err)
-
-	var parseErr *url.Error
-	require.ErrorAs(t, err, &parseErr)
-}
-
-// TestServerRegisteredClientsUseTheGiteaLayout checks gitea.com and codeberg.org.
-func TestServerRegisteredClientsUseTheGiteaLayout(t *testing.T) {
-	t.Parallel()
-
-	clients, err := giteaClients()
-	require.NoError(t, err)
-	require.Len(t, clients, 2)
-
-	for _, client := range clients {
-		assert.Equal(t, universalGiteaClientID, client.ClientID, "host %q", client.Host)
-		assert.Equal(t, "https://"+client.Host+"/login/oauth/access_token", client.Endpoint.TokenURL)
-		assert.Equal(t, oauth2.AuthStyleInParams, client.Endpoint.AuthStyle)
-		assert.False(t, client.DeviceFlow, "host %q", client.Host)
+	for host, endpoint := range want {
+		client, ok := table.Lookup(host)
+		require.True(t, ok, "host %q", host)
+		assert.Equal(t, endpoint, client.Endpoint, "host %q", host)
 	}
 }
