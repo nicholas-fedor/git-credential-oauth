@@ -54,7 +54,9 @@ The OAuth application's client secret.
 git config --global credential.https://github.com.oauthClientSecret <client secret>
 ```
 
-Required only by the browser grant, and only on hosts whose application comes with a secret. GitHub, GitHub Enterprise Server, Bitbucket, and Google Source do. GitLab, Gitea, and Forgejo do not when the application is registered with its confidential option cleared, and neither does any PKCE-only server.
+GitHub, GitHub Enterprise Server, and Bitbucket require it for the browser grant. Without it, the helper stops before opening a browser. The check covers only the forge's default token endpoint. A different one, set with `oauthTokenURL` or published by the server, follows its own rules.
+
+Google calls the secret optional for a Desktop app client, but creates one with every client, so set it. GitLab, Gitea, and Forgejo need none when the application is registered with its confidential option cleared, and neither does any PKCE-only server.
 
 **The device grant needs no secret.** On a headless machine using `--device`, leave this unset. A secret that is set is still sent to the token endpoint.
 

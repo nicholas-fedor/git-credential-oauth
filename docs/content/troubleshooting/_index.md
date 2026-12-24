@@ -58,6 +58,12 @@ No output means the key's URL does not match the remote. Keys are matched by sch
 
 If the message ends with `Ignored, because a key with no host scope applies to every remote`, the keys listed there are set without a host. Set the keys named before it instead, which include the host. [Configuration keys](/configuration/keys/) explains why.
 
+### `Signing in with a browser needs the application's client secret`
+
+The forge refuses a browser sign-in without the client secret, so the helper exited with status 2 before opening one. Set the key the message names. [Forges](/forges/) shows where to find the secret.
+
+On GitHub and GitHub Enterprise Server, `--device` signs in without a secret. Tick **Enable Device Flow** in the application's settings first, or the forge answers `device_flow_disabled`.
+
 ### `remote must use https`
 
 The remote uses a protocol such as `http`, which would send the token unencrypted. Change the remote to `https`:
@@ -158,7 +164,11 @@ The server's answer to `--device` could send you to a different server, so the h
 
 The exchange of the authorization code for a token failed, and the error names the forge's reason.
 
-- **GitHub, Bitbucket, Google Source:** the client secret is missing or wrong. Set `oauthClientSecret` for that host, or generate a new secret.
+**The code was refused.** The error is `bad_verification_code` on GitHub, and usually `invalid_grant` on other forges. The code may have expired. Run the command again to start a new sign-in.
+
+**The client was refused.** The error is `incorrect_client_credentials` on GitHub, and usually `invalid_client` on other forges:
+
+- **GitHub, Bitbucket, Google Source:** the client secret is missing or wrong. Set `oauthClientSecret` for that host. If it is already set, generate a new secret and set that one.
 - **GitLab, Gitea, Forgejo:** the application was registered as confidential, so the forge expects a secret. Clear **Confidential** on the application, or set `oauthClientSecret`.
 
 A client ID or secret set without a host is used only on a [known hostname](/forges/#how-a-host-is-classified). On any other host, the error names each key that was ignored.

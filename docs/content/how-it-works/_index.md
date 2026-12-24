@@ -23,7 +23,7 @@ Git sends at least `protocol` and `host`, and may add `username`, `path`, `wwwau
 3. **Refine the endpoints.** For a host that is not in the built-in list, the helper fetches `https://<host>/.well-known/oauth-authorization-server`. If the document names this host as its issuer and every endpoint in it is on this host, its endpoints replace the derived ones.
 4. **Check the client.** With no client ID, or no authorization or token endpoint, the helper stops with exit status 2 and a message saying where to register an application and which keys to set. Nothing is sent to the forge.
 5. **Refresh, if possible.** Given a refresh token, the helper exchanges it for a new access token. No browser opens. If the exchange fails, it falls through to a new sign-in.
-6. **Sign in.** Without `--device`, the browser grant runs. With it, the device grant runs, or the request fails at once if the forge has no device grant.
+6. **Sign in.** Without `--device`, the browser grant runs, or the helper stops with exit status 2 if the forge requires a client secret and none is set. With it, the device grant runs, or the request fails at once if the forge has no device grant.
 7. **Answer.** The helper writes the credential and exits 0.
 
 ## The browser grant

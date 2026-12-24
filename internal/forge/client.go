@@ -23,6 +23,10 @@ type Client struct {
 	Kind         Kind
 	PKCE         bool
 	DeviceFlow   bool
+
+	// SecretRequired reports that the token endpoint refuses the browser grant
+	// without a client secret.
+	SecretRequired bool
 }
 
 const (
@@ -589,5 +593,7 @@ func newClient(
 		Endpoint:     endpoint,
 		PKCE:         usePKCE,
 		DeviceFlow:   deviceFlow,
+
+		SecretRequired: kind.NeedsClientSecret(),
 	}
 }

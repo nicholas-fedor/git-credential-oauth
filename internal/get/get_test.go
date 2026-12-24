@@ -401,6 +401,46 @@ func TestGetNamesAnIgnoredSecretWhenTheSignInFails(t *testing.T) {
 	assert.EqualError(t, err, "acquire oauth token: client rejected."+ignoredHint([]string{keyClientSecret}))
 }
 
+// TestGetNamesAMissingSecret checks the request stops before the browser and says
+// which key to set.
+//
+// The acquirer has no browser, so a sign-in that got that far would fail with
+// another error.
+func TestGetNamesAMissingSecret(t *testing.T) {
+	t.Parallel()
+
+	const host = "github.example.invalid"
+
+	tests := map[string]struct {
+		values  map[string]string
+		ignored []string
+	}{
+		"no secret": {
+			values: map[string]string{keyClientID: "id"},
+		},
+		"secret without a host": {
+			values:  map[string]string{keyClientID: "id", keyClientSecret: "secret"},
+			ignored: []string{keyClientSecret},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			svc := Service{Deps: Deps{
+				Config: &fakeConfig{values: tt.values, scoped: map[string]string{keyClientID: "id"}},
+				Auth:   &oauth.ConfigAcquirer{},
+				Forges: forge.New(),
+			}}
+
+			_, err := svc.Get(canceledContext(t), credential.Request{Host: host}, Options{})
+			require.ErrorIs(t, err, ErrMissingConfig)
+			assert.EqualError(t, err, forge.SecretHint("https://"+host)+ignoredHint(tt.ignored))
+		})
+	}
+}
+
 // TestAcquireWithoutAnAcquirer fails rather than panics.
 func TestAcquireWithoutAnAcquirer(t *testing.T) {
 	t.Parallel()
@@ -413,11 +453,11 @@ func TestAcquireWithoutAnAcquirer(t *testing.T) {
 func TestWrapAcquireKeepsTheDeviceSentinel(t *testing.T) {
 	t.Parallel()
 
-	device := wrapAcquire(fmt.Errorf("inner: %w", oauth.ErrDeviceUnsupported), nil)
+	device := wrapAcquire(fmt.Errorf("inner: %w", oauth.ErrDeviceUnsupported), &resolution{})
 	require.ErrorIs(t, device, oauth.ErrDeviceUnsupported)
 	assert.Contains(t, device.Error(), "device flow unsupported")
 
-	other := wrapAcquire(errLookup, nil)
+	other := wrapAcquire(errLookup, &resolution{})
 	require.ErrorIs(t, other, errLookup)
 	assert.Contains(t, other.Error(), "acquire oauth token")
 }

@@ -142,7 +142,7 @@ func (s Service) Get(
 //
 // Returns:
 //   - oauth.Token: acquired token.
-//   - error: nil-acquirer or token acquisition failure.
+//   - error: nil-acquirer, missing client secret, or token acquisition failure.
 func (s Service) acquire(
 	ctx context.Context,
 	resolved *resolution,
@@ -153,7 +153,7 @@ func (s Service) acquire(
 
 	token, err := s.Deps.Auth.Acquire(ctx, resolved.Config, resolved.Input)
 	if err != nil {
-		return oauth.Token{}, wrapAcquire(err, resolved.Ignored)
+		return oauth.Token{}, wrapAcquire(err, resolved)
 	}
 
 	return token, nil
@@ -537,22 +537,30 @@ func noteScopeShape(
 // wrapAcquire wraps a token acquisition error and preserves
 // ErrDeviceUnsupported.
 //
+// A missing client secret is reported as missing configuration, because the user
+// can fix it by setting a key.
+//
 // A forge that rejects the client cannot say that a configured key was left out,
 // so the message names each ignored key.
 //
 // Parameters:
 //   - err: error from Acquire.
-//   - ignored: full keys dropped for having no host scope.
+//   - resolved: remote and the keys dropped for having no host scope.
 //
 // Returns:
-//   - error: wrapped acquisition error. ErrDeviceUnsupported still matches.
-func wrapAcquire(err error, ignored []string) error {
+//   - error: *MissingConfigError when the client secret is missing, otherwise a
+//     wrapped acquisition error. ErrDeviceUnsupported still matches.
+func wrapAcquire(err error, resolved *resolution) error {
+	if errors.Is(err, oauth.ErrMissingSecret) {
+		return resolved.missingConfig(forge.SecretHint(resolved.GitURL))
+	}
+
 	if errors.Is(err, oauth.ErrDeviceUnsupported) {
 		return fmt.Errorf("device flow unsupported: %w", err)
 	}
 
-	if len(ignored) > 0 {
-		return fmt.Errorf("acquire oauth token: %w.%s", err, ignoredHint(ignored))
+	if len(resolved.Ignored) > 0 {
+		return fmt.Errorf("acquire oauth token: %w.%s", err, ignoredHint(resolved.Ignored))
 	}
 
 	return fmt.Errorf("acquire oauth token: %w", err)

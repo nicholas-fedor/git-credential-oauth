@@ -20,7 +20,8 @@ import (
 // Refresh failure is logged and does not fail the call. Device without
 // provider support returns [ErrDeviceUnsupported] without contacting the
 // authorization server. Otherwise the authorization-code grant runs with
-// mandatory PKCE S256.
+// mandatory PKCE S256. It returns [ErrMissingSecret] before the browser opens
+// when the provider requires a client secret and cfg has none.
 //
 // Parameters:
 //   - ctx: cancellation and deadline.
@@ -100,13 +101,17 @@ func (a *ConfigAcquirer) refresh(
 //
 // Returns:
 //   - Token: access token from the code exchange.
-//   - error: missing browser or callback, state or issuer mismatch, or exchange
-//     failure.
+//   - error: missing client secret, browser, or callback, state or issuer
+//     mismatch, or exchange failure.
 func (a *ConfigAcquirer) acquireCode(
 	ctx context.Context,
 	cfg oauth2.Config,
 	in Input,
 ) (Token, error) {
+	if in.SecretRequired && cfg.ClientSecret == "" {
+		return Token{}, ErrMissingSecret
+	}
+
 	if a == nil || a.Browser == nil {
 		return Token{}, errNilBrowser
 	}

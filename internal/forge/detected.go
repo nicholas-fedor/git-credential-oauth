@@ -166,7 +166,7 @@ func (d Detected) configKeys(gitURL string) string {
 	clientKey := credentialKey(gitURL, keyOAuthClientID)
 
 	switch {
-	case d.Kind.NeedsClientSecret():
+	case d.Kind.profile().secret != secretNone:
 		return "Git config keys " + clientKey +
 			" and " + credentialKey(gitURL, keyOAuthClientSecret)
 	case d.clientIDCanExistWithoutURLs():
@@ -250,6 +250,20 @@ func bearerRealm(realm string) bool {
 	default:
 		return false
 	}
+}
+
+// SecretHint returns operator instructions when the client secret is missing.
+//
+// Parameters:
+//   - gitURL: Git remote URL used as the credential section, such as
+//     https://github.com.
+//
+// Returns:
+//   - hint: why the secret is needed, then the key to set.
+func SecretHint(gitURL string) string {
+	return "Signing in with a browser needs the application's client secret on " +
+		"this host. Set Git config key " +
+		credentialKey(gitURL, keyOAuthClientSecret) + "."
 }
 
 // credentialKey builds a credential.<gitURL>.<name> Git config key.

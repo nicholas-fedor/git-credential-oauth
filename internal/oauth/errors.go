@@ -27,6 +27,10 @@ var (
 	// See https://datatracker.ietf.org/doc/html/rfc8628.
 	ErrDeviceUnsupported = errors.New("device authorization is not supported")
 
+	// ErrMissingSecret is returned when the provider refuses the code grant
+	// without a client secret and the client has none.
+	ErrMissingSecret = errors.New("client secret is missing")
+
 	// ErrUntrustedDevice is returned when a device authorization response could
 	// send the user to another server.
 	//
