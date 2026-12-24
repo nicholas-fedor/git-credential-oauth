@@ -168,8 +168,7 @@ The exchange of the authorization code for a token failed, and the error names t
 
 **The client was refused.** The error is `incorrect_client_credentials` on GitHub, and usually `invalid_client` on other forges:
 
-- **GitHub, Bitbucket:** the client secret is wrong. Generate a new one, and set `oauthClientSecret` for that host.
-- **Google Source:** the client secret is missing or wrong. Set `oauthClientSecret` for that host, or generate a new secret.
+- **GitHub, Bitbucket, Google Source:** the client secret is missing or wrong. Set `oauthClientSecret` for that host. If it is already set, generate a new secret and set that one.
 - **GitLab, Gitea, Forgejo:** the application was registered as confidential, so the forge expects a secret. Clear **Confidential** on the application, or set `oauthClientSecret`.
 
 A client ID or secret set without a host is used only on a [known hostname](/forges/#how-a-host-is-classified). On any other host, the error names each key that was ignored.
