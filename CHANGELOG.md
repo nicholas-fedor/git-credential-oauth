@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Ask Gitea for repository access only by @nicholas-fedor in [#129](https://github.com/nicholas-fedor/git-credential-oauth/pull/129)
 - Trust the realm a server sends over its hostname prefix by @nicholas-fedor in [#127](https://github.com/nicholas-fedor/git-credential-oauth/pull/127)
 - Stop before the browser opens when a required client secret is missing by @nicholas-fedor in [#125](https://github.com/nicholas-fedor/git-credential-oauth/pull/125)
 - Support every Google Source host by @nicholas-fedor in [#123](https://github.com/nicholas-fedor/git-credential-oauth/pull/123)
