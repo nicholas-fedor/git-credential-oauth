@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Build every self-hosted client from its profile by @nicholas-fedor in [#131](https://github.com/nicholas-fedor/git-credential-oauth/pull/131)
+
 ### Chores
 
 - Update codecov/codecov-action action to v7.2.0 by @renovate[bot] in [#119](https://github.com/nicholas-fedor/git-credential-oauth/pull/119)
