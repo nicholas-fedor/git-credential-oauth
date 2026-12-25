@@ -383,7 +383,8 @@ func applyOverrides(
 // applyEndpointOverrides resolves found endpoint URLs against gitURL.
 //
 // An empty configured value clears that URL. A configured device URL turns the
-// device grant on, and a cleared one turns it off.
+// device grant on, and a cleared one turns it off. A token URL that names
+// another endpoint clears the forge's way of sending the client ID.
 //
 // Parameters:
 //   - client: client whose endpoint is copied and updated.
@@ -413,6 +414,11 @@ func applyEndpointOverrides(
 		resolved, err := resolveConfiguredURL(gitURL, overrides.TokenURL)
 		if err != nil {
 			return forge.Client{}, err
+		}
+
+		// Another endpoint may accept the client ID only in a header.
+		if !sameEndpoint(resolved, updated.Endpoint.TokenURL) {
+			updated.Endpoint.AuthStyle = oauth2.AuthStyleAutoDetect
 		}
 
 		updated.Endpoint.TokenURL = resolved

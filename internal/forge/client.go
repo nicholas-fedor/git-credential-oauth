@@ -112,24 +112,15 @@ func (c Client) RefusalHint(reason string) string {
 // approvalsPage returns the address of the Gitea or Forgejo page where a user
 // revokes an application.
 //
-// Only the host and path of the sign-in address are used. An operator can
-// configure an address with a query or a password, and neither belongs in a
-// message.
-//
 // Returns:
 //   - string: page address, or empty when the sign-in path is not the usual one.
 func (c Client) approvalsPage() string {
-	parsed, err := url.Parse(c.Endpoint.AuthURL)
-	if err != nil {
+	root, usual := KindGitea.profile().paths.rootOf(c.Endpoint.AuthURL)
+	if !usual {
 		return ""
 	}
 
-	root, found := strings.CutSuffix(parsed.EscapedPath(), pathOAuthAuthorize)
-	if !found {
-		return ""
-	}
-
-	return schemeHTTPS + "://" + parsed.Host + root + pathGiteaApprovals
+	return root + pathGiteaApprovals
 }
 
 // Derive builds an OAuth client for a self-hosted forge rooted at gitURL.
@@ -197,7 +188,7 @@ func FromMetadata(kind Kind, host string, meta Metadata) (Client, bool, error) {
 
 	// The issuer is not used as the root, because GitLab can name an http issuer
 	// beside https endpoints when a proxy handles TLS.
-	root, usual := strings.CutSuffix(meta.AuthorizationEndpoint, paths.authorize)
+	root, usual := paths.rootOf(meta.AuthorizationEndpoint)
 	if usual && meta.DeviceAuthorizationEndpoint == "" && meta.supportsDeviceGrant() {
 		meta.DeviceAuthorizationEndpoint = paths.endpointAt(root).DeviceAuthURL
 	}

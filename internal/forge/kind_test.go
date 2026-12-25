@@ -247,6 +247,16 @@ func TestUndeclaredKindBehavesAsUnknown(t *testing.T) {
 	}
 }
 
+// TestRootOfNeedsAnAuthorizationPath covers a family without one. Every address
+// ends with an empty path, so the whole address must not be taken for a root.
+func TestRootOfNeedsAnAuthorizationPath(t *testing.T) {
+	t.Parallel()
+
+	root, usual := KindUnknown.profile().paths.rootOf("https://git.example.com/oauth/authorize")
+	assert.False(t, usual)
+	assert.Empty(t, root)
+}
+
 // TestKindIsNeverEmpty checks the zero value is a real classification.
 func TestKindIsNeverEmpty(t *testing.T) {
 	t.Parallel()

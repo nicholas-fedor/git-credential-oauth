@@ -251,6 +251,24 @@ func TestFromMetadataFindsTheDeviceEndpoint(t *testing.T) {
 			grants:    []string{"device_code"},
 			want:      usual,
 		},
+		"query on the authorization endpoint": {
+			kind:      KindGitLab,
+			authorize: authorize + "?tenant=1",
+			grants:    []string{"device_code"},
+			want:      usual,
+		},
+		"usual path only in a query": {
+			kind:      KindGitLab,
+			authorize: "https://git.example.com/start?next=/oauth/authorize",
+			grants:    []string{"device_code"},
+			want:      "",
+		},
+		"usual path only in a fragment": {
+			kind:      KindGitLab,
+			authorize: "https://git.example.com/start#/oauth/authorize",
+			grants:    []string{"device_code"},
+			want:      "",
+		},
 		"unusual authorization path": {
 			kind:      KindGitLab,
 			authorize: "https://git.example.com/custom/authorize",
