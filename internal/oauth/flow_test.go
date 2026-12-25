@@ -14,8 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
-
-	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
 )
 
 // stubCallback is a callback that returns a fixed query.
@@ -419,7 +417,7 @@ func TestExchangeCodeSendsTheVerifier(t *testing.T) {
 
 	cfg := oauth2.Config{
 		ClientID: "id",
-		Endpoint: oauth2.Endpoint{TokenURL: server.URL, AuthStyle: oauth2.AuthStyleInParams},
+		Endpoint: oauth2.Endpoint{TokenURL: server.URL},
 	}
 
 	token, err := exchangeCode(t.Context(), cfg, server.Client(), "code-1", "verifier-1")
@@ -432,46 +430,37 @@ func TestExchangeCodeSendsTheVerifier(t *testing.T) {
 	assert.Empty(t, form.Get("client_secret"), "no secret is sent when none is configured")
 }
 
-// TestTokenRequestsFollowARedirect checks a forge whose token endpoint redirects
-// to one that takes the client ID only in a header.
+// TestTokenRequestsFollowARedirect checks a token endpoint that redirects to one
+// that takes the client ID only in a header.
 func TestTokenRequestsFollowARedirect(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range []forge.Kind{forge.KindGitHubEnterprise, forge.KindGitLab} {
-		t.Run(kind.String(), func(t *testing.T) {
-			t.Parallel()
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/header-only" {
+			http.Redirect(w, r, "/header-only", http.StatusTemporaryRedirect)
 
-			server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != "/header-only" {
-					http.Redirect(w, r, "/header-only", http.StatusTemporaryRedirect)
+			return
+		}
 
-					return
-				}
+		w.Header().Set("Content-Type", "application/json")
 
-				w.Header().Set("Content-Type", "application/json")
+		if id, _, _ := r.BasicAuth(); id != "id" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
 
-				if id, _, _ := r.BasicAuth(); id != "id" {
-					w.WriteHeader(http.StatusUnauthorized)
-					_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
+			return
+		}
 
-					return
-				}
+		_, _ = w.Write([]byte(`{"access_token":"tok","token_type":"bearer"}`))
+	}))
 
-				_, _ = w.Write([]byte(`{"access_token":"tok","token_type":"bearer"}`))
-			}))
+	cfg := oauth2.Config{ClientID: "id", Endpoint: oauth2.Endpoint{TokenURL: "https://git.example.com/token"}}
 
-			client, err := forge.Derive(kind, "https://git.example.com")
-			require.NoError(t, err)
+	_, err := exchangeCode(t.Context(), cfg, server.Client(), "code-1", "verifier-1")
+	require.NoError(t, err)
 
-			cfg := oauth2.Config{ClientID: "id", Endpoint: client.Endpoint}
-
-			_, err = exchangeCode(t.Context(), cfg, server.Client(), "code-1", "verifier-1")
-			require.NoError(t, err)
-
-			_, err = (&ConfigAcquirer{Doer: server.Client()}).refresh(t.Context(), cfg, "refresh-1")
-			require.NoError(t, err)
-		})
-	}
+	_, err = (&ConfigAcquirer{Doer: server.Client()}).refresh(t.Context(), cfg, "refresh-1")
+	require.NoError(t, err)
 }
 
 // TestExchangeCodeReportsARejection covers a forge that refuses the code.
@@ -485,7 +474,7 @@ func TestExchangeCodeReportsARejection(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	cfg := oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: server.URL, AuthStyle: oauth2.AuthStyleInParams}}
+	cfg := oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: server.URL}}
 
 	_, err := exchangeCode(t.Context(), cfg, server.Client(), "code-1", "verifier-1")
 	require.Error(t, err)
@@ -506,7 +495,7 @@ func TestExchangeCodeQuotesTheBody(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	cfg := oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: server.URL, AuthStyle: oauth2.AuthStyleInParams}}
+	cfg := oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: server.URL}}
 
 	_, err := exchangeCode(t.Context(), cfg, server.Client(), "code-1", "verifier-1")
 	require.Error(t, err)

@@ -78,11 +78,11 @@ func (a *ConfigAcquirer) refresh(
 	cfg oauth2.Config,
 	refreshToken string,
 ) (Token, error) {
-	source := cfg.TokenSource(withDoer(ctx, a.Doer), &oauth2.Token{
-		RefreshToken: refreshToken,
-	})
+	ctx = withDoer(ctx, a.Doer)
 
-	token, err := source.Token()
+	token, err := requestToken(cfg, func(cfg oauth2.Config) (*oauth2.Token, error) {
+		return cfg.TokenSource(ctx, &oauth2.Token{RefreshToken: refreshToken}).Token()
+	})
 	if err != nil {
 		return Token{}, fmt.Errorf("refresh token: %w", err)
 	}
@@ -335,11 +335,11 @@ func exchangeCode(
 	code string,
 	verifier string,
 ) (Token, error) {
-	exchanged, err := cfg.Exchange(
-		withDoer(ctx, doer),
-		code,
-		oauth2.VerifierOption(verifier),
-	)
+	ctx = withDoer(ctx, doer)
+
+	exchanged, err := requestToken(cfg, func(cfg oauth2.Config) (*oauth2.Token, error) {
+		return cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	})
 	if err != nil {
 		return Token{}, fmt.Errorf("exchange code: %w", quoteBody(err))
 	}

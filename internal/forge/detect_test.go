@@ -217,9 +217,8 @@ func TestDeriveSelfHosted(t *testing.T) {
 			kind:     KindGitea,
 			clientID: universalGiteaClientID,
 			endpoint: oauth2.Endpoint{
-				AuthURL:   "https://git.example.com/login/oauth/authorize",
-				TokenURL:  "https://git.example.com/login/oauth/access_token",
-				AuthStyle: oauth2.AuthStyleInParams,
+				AuthURL:  "https://git.example.com/login/oauth/authorize",
+				TokenURL: "https://git.example.com/login/oauth/access_token",
 			},
 		},
 		{
