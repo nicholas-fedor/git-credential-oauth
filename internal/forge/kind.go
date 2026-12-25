@@ -62,7 +62,7 @@ type kindProfile struct {
 	scopes []string
 
 	// authStyle is how a client identifies itself to the token endpoint. The zero
-	// value tries a header and then the body.
+	// value tries both ways.
 	authStyle oauth2.AuthStyle
 
 	// setup selects the registration guidance for the family.
@@ -155,7 +155,6 @@ var kindProfiles = [kindCount]kindProfile{
 		scopes:    []string{scopeRepo, scopeGist, scopeWorkflow},
 		setup:     setupGitHub,
 		secret:    secretRequired,
-		authStyle: oauth2.AuthStyleInParams,
 	},
 	KindGitHubEnterprise: {
 		loginHint: loginParamGitHub,
@@ -167,7 +166,6 @@ var kindProfiles = [kindCount]kindProfile{
 			token:     pathOAuthAccessToken,
 			device:    pathGitHubDevice,
 		},
-		authStyle: oauth2.AuthStyleInParams,
 	},
 	KindGitLab: {
 		scopes: []string{scopeReadRepository, scopeWriteRepository},
@@ -177,7 +175,6 @@ var kindProfiles = [kindCount]kindProfile{
 			token:     pathGitLabToken,
 			device:    pathGitLabDevice,
 		},
-		authStyle: oauth2.AuthStyleInParams,
 	},
 	KindGitea: {
 		clientID: universalGiteaClientID,

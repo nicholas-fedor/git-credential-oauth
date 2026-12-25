@@ -69,7 +69,7 @@ func TestVendorEndpoints(t *testing.T) {
 		AuthURL:       "https://github.com/login/oauth/authorize",
 		DeviceAuthURL: "https://github.com/login/device/code",
 		TokenURL:      "https://github.com/login/oauth/access_token",
-		AuthStyle:     oauth2.AuthStyleInParams,
+		AuthStyle:     oauth2.AuthStyleAutoDetect,
 	}
 
 	want := map[string]oauth2.Endpoint{

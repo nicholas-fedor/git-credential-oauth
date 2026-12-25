@@ -397,13 +397,13 @@ func TestResolveLimitsForgeRulesToItsTokenEndpoint(t *testing.T) {
 		"same path": {
 			host:     "github.com",
 			tokenURL: "/login/oauth/access_token",
-			style:    oauth2.AuthStyleInParams,
+			style:    oauth2.AuthStyleAutoDetect,
 			want:     true,
 		},
 		"same endpoint in full": {
 			host:     "github.com",
 			tokenURL: "https://GitHub.com:443/login/oauth/access_token",
-			style:    oauth2.AuthStyleInParams,
+			style:    oauth2.AuthStyleAutoDetect,
 			want:     true,
 		},
 		"another path": {
@@ -430,10 +430,16 @@ func TestResolveLimitsForgeRulesToItsTokenEndpoint(t *testing.T) {
 			style:    oauth2.AuthStyleAutoDetect,
 			want:     false,
 		},
-		"no rule about the secret": {
-			host:     "gitlab.com",
-			tokenURL: "/oauth/token",
+		"own endpoint keeps the style": {
+			host:     "gitea.com",
+			tokenURL: "/login/oauth/access_token",
 			style:    oauth2.AuthStyleInParams,
+			want:     false,
+		},
+		"another path clears the style": {
+			host:     "gitea.com",
+			tokenURL: "/sso/token",
+			style:    oauth2.AuthStyleAutoDetect,
 			want:     false,
 		},
 	}
@@ -622,7 +628,6 @@ func TestApplyEndpointOverrides(t *testing.T) {
 		AuthURL:       "https://git.example.com/a",
 		TokenURL:      "https://git.example.com/t",
 		DeviceAuthURL: "https://git.example.com/d",
-		AuthStyle:     oauth2.AuthStyleInParams,
 	}}
 
 	got, err := applyEndpointOverrides(base, gitURL, configOverrides{
@@ -638,7 +643,6 @@ func TestApplyEndpointOverrides(t *testing.T) {
 	assert.Equal(t, "https://git.example.com/oauth/authorize", got.Endpoint.AuthURL, "relative to the remote")
 	assert.Equal(t, "https://sso.example.com/token", got.Endpoint.TokenURL, "absolute is kept")
 	assert.Empty(t, got.Endpoint.DeviceAuthURL, "an empty value clears the device endpoint")
-	assert.Equal(t, oauth2.AuthStyleInParams, got.Endpoint.AuthStyle)
 
 	device, err := applyEndpointOverrides(forge.Client{}, gitURL, configOverrides{
 		DeviceAuthURL:      "https://sso.example.com/device",
