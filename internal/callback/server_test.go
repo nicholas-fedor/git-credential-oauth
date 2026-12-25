@@ -4,6 +4,7 @@
 package callback
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -20,6 +21,7 @@ import (
 
 const (
 	testVersion = "v1.2.3-test"
+	testState   = "xyz"
 	getTimeout  = 5 * time.Second
 )
 
@@ -35,7 +37,7 @@ func TestStartSuccess(t *testing.T) {
 
 	query := url.Values{}
 	query.Set("code", "abc")
-	query.Set("state", "xyz")
+	query.Set("state", testState)
 
 	status, body := doGet(t, ctx, callbackURL(t, server.RedirectURL(), query))
 	if status != http.StatusOK {
@@ -58,59 +60,8 @@ func TestStartSuccess(t *testing.T) {
 		t.Fatalf("Wait() error = %v", err)
 	}
 
-	if got.Get("code") != "abc" || got.Get("state") != "xyz" {
-		t.Fatalf("Wait() = %v, want code=abc state=xyz", got)
-	}
-}
-
-func TestDuplicateRequestDoesNotBlock(t *testing.T) {
-	t.Parallel()
-
-	ctx := t.Context()
-	server := startServer(t, ctx, "")
-
-	first := url.Values{}
-	first.Set("code", "first")
-
-	second := url.Values{}
-	second.Set("code", "second")
-
-	status, body := doGet(t, ctx, callbackURL(t, server.RedirectURL(), first))
-	if status != http.StatusOK {
-		t.Fatalf("first status = %d, want %d", status, http.StatusOK)
-	}
-
-	if !strings.Contains(body, testVersion) {
-		t.Fatalf("first body missing version: %s", body)
-	}
-
-	status, body = doGet(t, ctx, callbackURL(t, server.RedirectURL(), second))
-	if status != http.StatusOK {
-		t.Fatalf("second status = %d, want %d", status, http.StatusOK)
-	}
-
-	if !strings.Contains(body, "https://github.com/nicholas-fedor/git-credential-oauth") {
-		t.Fatalf("second body missing repository link: %s", body)
-	}
-
-	waitCtx, cancel := context.WithTimeout(ctx, getTimeout)
-	defer cancel()
-
-	got, err := server.Wait(waitCtx)
-	if err != nil {
-		t.Fatalf("Wait() error = %v", err)
-	}
-
-	if got.Get("code") != "first" {
-		t.Fatalf("Wait() code = %q, want first", got.Get("code"))
-	}
-
-	third := url.Values{}
-	third.Set("code", "third")
-
-	status, _ = doGet(t, ctx, callbackURL(t, server.RedirectURL(), third))
-	if status != http.StatusOK {
-		t.Fatalf("third status = %d, want %d", status, http.StatusOK)
+	if got.Get("code") != "abc" || got.Get("state") != testState {
+		t.Fatalf("Wait() = %v, want code=abc state=%s", got, testState)
 	}
 }
 
@@ -155,7 +106,7 @@ func TestRedirectURLPreservesConfiguredHost(t *testing.T) {
 		t.Fatalf("RedirectURL() = %q, want configured hostname", got)
 	}
 
-	status, body := doGet(t, ctx, got)
+	status, body := doGet(t, ctx, callbackURL(t, got, url.Values{"state": {testState}}))
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d", status, http.StatusOK)
 	}
@@ -226,12 +177,58 @@ func TestCloseStopsAcceptingConnections(t *testing.T) {
 	}
 }
 
+// TestCloseAfterWaitKeepsThePage checks the browser gets the whole page when the
+// server stops as soon as the redirect is known.
+//
+// The client reads nothing until the server is gone.
+func TestCloseAfterWaitKeepsThePage(t *testing.T) {
+	t.Parallel()
+
+	server := startServer(t, t.Context(), "")
+
+	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", server.listener.Addr().String())
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = conn.Close() })
+
+	require.NoError(t, conn.SetDeadline(time.Now().Add(getTimeout)))
+
+	target := callbackURL(t, server.RedirectURL(), url.Values{"error": {"access_denied"}, "state": {testState}})
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, http.NoBody)
+	require.NoError(t, err)
+	require.NoError(t, req.Write(conn))
+
+	_, err = server.Wait(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, server.Close())
+
+	resp, err := http.ReadResponse(bufio.NewReader(conn), req)
+	require.NoError(t, err)
+
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Equal(t, string(renderPage(messageFailed, testVersion)), string(body))
+}
+
+// TestStartRefusesAnEmptyState checks a sign-in without a state cannot start,
+// because any request would then pass for its redirect.
+func TestStartRefusesAnEmptyState(t *testing.T) {
+	t.Parallel()
+
+	server, err := new(Factory).Start(t.Context(), "", "")
+	require.ErrorIs(t, err, errEmptyState)
+	require.Nil(t, server)
+}
+
 func TestStartBindFailure(t *testing.T) {
 	t.Parallel()
 
 	factory := &Factory{Version: testVersion}
 
-	server, err := factory.Start(t.Context(), "http://127.0.0.1:99999/callback")
+	server, err := factory.Start(t.Context(), "http://127.0.0.1:99999/callback", testState)
 	if err == nil {
 		t.Fatal("Start() error = nil, want bind failure")
 	}
@@ -246,7 +243,7 @@ func startServer(t *testing.T, ctx context.Context, redirectURL string) *Server 
 
 	factory := &Factory{Version: testVersion}
 
-	server, err := factory.Start(ctx, redirectURL)
+	server, err := factory.Start(ctx, redirectURL, testState)
 	if err != nil {
 		t.Fatalf("Start() error = %v", err)
 	}

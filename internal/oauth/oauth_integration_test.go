@@ -41,7 +41,7 @@ func TestAcquireCodeGrant(t *testing.T) {
 		"code":  {"auth-code"},
 		"state": {"state-1"},
 	}, nil)
-	factory, redirectURL := startFactory(t, callback)
+	factory, started := startFactory(t, callback)
 	acq := &oauth.ConfigAcquirer{
 		Browser:  browser,
 		Callback: factory,
@@ -60,7 +60,8 @@ func TestAcquireCodeGrant(t *testing.T) {
 	assert.Equal(t, "Bearer", token.TokenType)
 	assert.Equal(t, "refresh-1", token.RefreshToken)
 	assert.WithinDuration(t, time.Now().Add(time.Hour), token.Expiry, time.Minute)
-	assert.Equal(t, configuredRedirect, *redirectURL)
+	assert.Equal(t, configuredRedirect, started.redirectURL)
+	assert.Equal(t, "state-1", started.state, "the callback waits for the state that the forge got")
 
 	authQuery := mustQuery(t, *targetURL)
 	assert.Equal(t, "state-1", authQuery.Get("state"))
@@ -88,20 +89,6 @@ func TestAcquireWaitError(t *testing.T) {
 
 	_, err := acq.Acquire(t.Context(), baseConfig(), oauth.Input{})
 	require.ErrorIs(t, err, waitErr)
-}
-
-func TestAcquireStateMismatch(t *testing.T) {
-	t.Parallel()
-
-	callback := queryCallback(t, resolvedRedirect, url.Values{
-		"state": {"other"},
-		"code":  {"auth-code"},
-	}, nil)
-	browser, _ := openBrowser(t, nil)
-	acq := codeAcquirer(t, browser, callback, nil)
-
-	_, err := acq.Acquire(t.Context(), baseConfig(), oauth.Input{})
-	require.ErrorIs(t, err, oauth.ErrStateMismatch)
 }
 
 func TestAcquireWaitCanceled(t *testing.T) {
@@ -409,23 +396,30 @@ func blockingCallback(
 	return callback
 }
 
+// startedCallback holds what the grant gave the callback factory.
+type startedCallback struct {
+	redirectURL string
+	state       string
+}
+
 func startFactory(
 	tb testing.TB,
 	callback oauth.Callback,
-) (*mockOauth.MockCallbackFactory, *string) {
+) (*mockOauth.MockCallbackFactory, *startedCallback) {
 	tb.Helper()
 
 	factory := mockOauth.NewMockCallbackFactory(tb)
-	redirectURL := ""
-	factory.EXPECT().Start(mock.Anything, mock.Anything).RunAndReturn(
-		func(_ context.Context, redirect string) (oauth.Callback, error) {
-			redirectURL = redirect
+	started := &startedCallback{}
+	factory.EXPECT().Start(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, redirectURL, state string) (oauth.Callback, error) {
+			started.redirectURL = redirectURL
+			started.state = state
 
 			return callback, nil
 		},
 	).Once()
 
-	return factory, &redirectURL
+	return factory, started
 }
 
 func openBrowser(tb testing.TB, openErr error) (*mockOauth.MockBrowser, *string) {

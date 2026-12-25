@@ -36,16 +36,10 @@ func TestNewStateUsesTheInjectedSource(t *testing.T) {
 	assert.Equal(t, "fixed", state)
 }
 
-// TestNewStateRejectsAFailingOrEmptySource checks a weak state is never used.
-//
-// An empty state would match a redirect that carries none, which defeats the
-// check entirely.
-func TestNewStateRejectsAFailingOrEmptySource(t *testing.T) {
+// TestNewStateReportsAFailingSource covers a source without a value.
+func TestNewStateReportsAFailingSource(t *testing.T) {
 	t.Parallel()
 
 	_, err := newState(func() (string, error) { return "", errStub })
 	require.ErrorIs(t, err, errStub)
-
-	_, err = newState(func() (string, error) { return "", nil })
-	require.ErrorIs(t, err, errEmptyState)
 }

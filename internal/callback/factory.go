@@ -13,7 +13,7 @@ import (
 
 // Factory starts callback servers.
 type Factory struct {
-	// Version is copied into the HTML success page when Start runs.
+	// Version is copied into the HTML pages when Start runs.
 	Version string
 }
 
@@ -31,8 +31,14 @@ const (
 	ephemeralPort = "0"
 )
 
-// errRedirectHost is returned when a redirect URL has no host.
-var errRedirectHost = errors.New("redirect URL host is empty")
+var (
+	// errRedirectHost is returned when a redirect URL has no host.
+	errRedirectHost = errors.New("redirect URL host is empty")
+
+	// errEmptyState is returned when the sign-in has no state. Every request
+	// without a state would match it.
+	errEmptyState = errors.New("state is empty")
+)
 
 // Start listens for the OAuth redirect and returns a running server.
 //
@@ -45,20 +51,27 @@ var errRedirectHost = errors.New("redirect URL host is empty")
 // Parameters:
 //   - ctx: cancels the bind. It does not stop a server that has started.
 //   - redirectURL: provider redirect, or empty for an ephemeral loopback.
+//   - state: state of the sign-in, which the redirect must carry.
 //
 // Returns:
 //   - *Server: the running callback server.
-//   - error: non-nil when the URL is invalid or the bind fails.
+//   - error: non-nil when the state is empty, the URL is invalid or the bind
+//     fails.
 func (factory *Factory) Start(
 	ctx context.Context,
 	redirectURL string,
+	state string,
 ) (*Server, error) {
+	if state == "" {
+		return nil, errEmptyState
+	}
+
 	listener, resolved, err := listen(ctx, redirectURL)
 	if err != nil {
 		return nil, err
 	}
 
-	return newServer(listener, resolved, factory.Version), nil
+	return newServer(listener, resolved, state, factory.Version), nil
 }
 
 // listen binds the loopback address for redirectURL.

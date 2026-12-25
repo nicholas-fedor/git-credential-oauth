@@ -52,7 +52,7 @@ type stubFactory struct {
 // Start returns the configured callback or error.
 //
 
-func (f stubFactory) Start(context.Context, string) (Callback, error) {
+func (f stubFactory) Start(context.Context, string, string) (Callback, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -131,69 +131,59 @@ func TestWaitCodeQuery(t *testing.T) {
 		wantCode string
 	}{
 		{
-			name:     "matching state and a code",
-			callback: &stubCallback{query: url.Values{"state": {"s"}, "code": {"c"}}},
+			name:     "a code",
+			callback: &stubCallback{query: url.Values{"code": {"c"}}},
 			wantCode: "c",
 		},
 		{
-			name:     "a different state",
-			callback: &stubCallback{query: url.Values{"state": {"other"}, "code": {"c"}}},
-			wantErr:  ErrStateMismatch,
-		},
-		{
-			name:     "no state at all",
-			callback: &stubCallback{query: url.Values{"code": {"c"}}},
-			wantErr:  ErrStateMismatch,
-		},
-		{
 			name:     "no code",
-			callback: &stubCallback{query: url.Values{"state": {"s"}}},
+			callback: &stubCallback{query: url.Values{}},
 			wantErr:  errMissingCode,
 		},
 		{
 			name: "an issuer on the authorization host",
 			callback: &stubCallback{query: url.Values{
-				"state": {"s"}, "code": {"c"}, "iss": {"https://Git.example.com/oauth"},
+				"code": {"c"}, "iss": {"https://Git.example.com/oauth"},
 			}},
 			wantCode: "c",
 		},
 		{
 			name: "an issuer that spells out the default port",
 			callback: &stubCallback{query: url.Values{
-				"state": {"s"}, "code": {"c"}, "iss": {"https://git.example.com:443"},
+				"code": {"c"}, "iss": {"https://git.example.com:443"},
 			}},
 			wantCode: "c",
 		},
 		{
 			name: "an issuer on another port",
 			callback: &stubCallback{query: url.Values{
-				"state": {"s"}, "code": {"c"}, "iss": {"https://git.example.com:8443"},
+				"code": {"c"}, "iss": {"https://git.example.com:8443"},
 			}},
 			wantErr: ErrIssuerMismatch,
 		},
 		{
 			name: "an issuer on another host",
 			callback: &stubCallback{query: url.Values{
-				"state": {"s"}, "code": {"c"}, "iss": {"https://codeberg.org"},
+				"code": {"c"}, "iss": {"https://codeberg.org"},
 			}},
 			wantErr: ErrIssuerMismatch,
 		},
 		{
 			name: "a second issuer on another host",
 			callback: &stubCallback{query: url.Values{
-				"state": {"s"}, "code": {"c"}, "iss": {"https://git.example.com", "https://codeberg.org"},
+				"code": {"c"}, "iss": {"https://git.example.com", "https://codeberg.org"},
 			}},
 			wantErr: ErrIssuerMismatch,
 		},
 		{
 			name:     "an empty issuer",
-			callback: &stubCallback{query: url.Values{"state": {"s"}, "code": {"c"}, "iss": {""}}},
+			callback: &stubCallback{query: url.Values{"code": {"c"}, "iss": {""}}},
 			wantErr:  ErrIssuerMismatch,
 		},
 		{
 			name: "an error from another issuer",
 			callback: &stubCallback{query: url.Values{
-				"state": {"s"}, "error": {"access_denied"}, "iss": {"https://codeberg.org"},
+				"error": {"access_denied"}, "iss": {"https://codeberg.org"},
 			}},
 			wantErr: ErrIssuerMismatch,
 		},
@@ -208,7 +198,7 @@ func TestWaitCodeQuery(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			code, err := waitCodeQuery(t.Context(), tt.callback, "s", "https://git.example.com/authorize")
+			code, err := waitCodeQuery(t.Context(), tt.callback, "https://git.example.com/authorize")
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 				assert.Empty(t, code)
@@ -220,19 +210,6 @@ func TestWaitCodeQuery(t *testing.T) {
 			assert.Equal(t, tt.wantCode, code)
 		})
 	}
-}
-
-// TestWaitCodeQueryChecksStateBeforeTheError keeps a forged error out.
-//
-// A request without the right state is not this sign-in's redirect, so its
-// error parameter must not be reported as the forge's answer.
-func TestWaitCodeQueryChecksStateBeforeTheError(t *testing.T) {
-	t.Parallel()
-
-	_, err := waitCodeQuery(t.Context(), &stubCallback{
-		query: url.Values{"state": {"forged"}, "error": {"access_denied"}},
-	}, "s", "https://git.example.com/authorize")
-	require.ErrorIs(t, err, ErrStateMismatch)
 }
 
 // TestWaitCodeQueryReportsTheServersReason checks the message for a refused
@@ -270,10 +247,8 @@ func TestWaitCodeQueryReportsTheServersReason(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			tt.query.Set("state", "s")
-
 			code, err := waitCodeQuery(
-				t.Context(), &stubCallback{query: tt.query}, "s", "https://git.example.com/authorize",
+				t.Context(), &stubCallback{query: tt.query}, "https://git.example.com/authorize",
 			)
 			require.EqualError(t, err, tt.want)
 
@@ -290,14 +265,14 @@ func TestWaitCodeQueryReportsTheServersReason(t *testing.T) {
 func TestStartCodeCallback(t *testing.T) {
 	t.Parallel()
 
-	_, err := startCodeCallback(t.Context(), stubFactory{err: errStub}, "")
+	_, err := startCodeCallback(t.Context(), stubFactory{err: errStub}, "", "s")
 	require.ErrorIs(t, err, errStub)
 
-	_, err = startCodeCallback(t.Context(), stubFactory{}, "")
+	_, err = startCodeCallback(t.Context(), stubFactory{}, "", "s")
 	require.ErrorIs(t, err, errNilCallback)
 
 	callback := &stubCallback{redirect: "http://127.0.0.1:1"}
-	got, err := startCodeCallback(t.Context(), stubFactory{callback: callback}, "")
+	got, err := startCodeCallback(t.Context(), stubFactory{callback: callback}, "", "s")
 	require.NoError(t, err)
 	assert.Same(t, callback, got)
 }

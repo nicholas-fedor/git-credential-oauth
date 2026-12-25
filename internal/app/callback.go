@@ -30,7 +30,7 @@ var errStartCallback = errors.New("start oauth callback")
 
 // newCallbackFactory returns a factory stamped with the build version.
 //
-// The version reaches the loopback success page, so a user reporting a problem
+// The version reaches the loopback pages, so a user reporting a problem
 // can see which build produced it.
 //
 // Returns:
@@ -52,6 +52,7 @@ func newCallbackFactory() callbackFactory {
 // Parameters:
 //   - ctx: cancellation and deadline for the bind.
 //   - redirectURL: configured redirect, or empty for an ephemeral port.
+//   - state: state that the redirect must carry.
 //
 // Returns:
 //   - oauth.Callback: running listener.
@@ -61,8 +62,9 @@ func newCallbackFactory() callbackFactory {
 func (factory callbackFactory) Start(
 	ctx context.Context,
 	redirectURL string,
+	state string,
 ) (oauth.Callback, error) {
-	server, err := factory.inner.Start(ctx, redirectURL)
+	server, err := factory.inner.Start(ctx, redirectURL, state)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errStartCallback, err)
 	}

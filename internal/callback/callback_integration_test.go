@@ -25,7 +25,7 @@ const integrationTimeout = 5 * time.Second
 func TestFactoryDeliversTheRedirectOnce(t *testing.T) {
 	t.Parallel()
 
-	server, err := (&callback.Factory{Version: "v9.9.9"}).Start(t.Context(), "")
+	server, err := (&callback.Factory{Version: "v9.9.9"}).Start(t.Context(), "", "state-1")
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = server.Close() })
@@ -35,7 +35,11 @@ func TestFactoryDeliversTheRedirectOnce(t *testing.T) {
 		"state": {"state-1"},
 	}.Encode()
 
-	body := fetch(t, target)
+	status, _ := fetch(t, server.RedirectURL()+"/favicon.ico")
+	assert.Equal(t, http.StatusNotFound, status, "another request does not end the wait")
+
+	status, body := fetch(t, target)
+	assert.Equal(t, http.StatusOK, status)
 	assert.Contains(t, body, "return to Git")
 	assert.Contains(t, body, "v9.9.9")
 
@@ -52,7 +56,7 @@ func TestFactoryDeliversTheRedirectOnce(t *testing.T) {
 func TestWaitReturnsAfterClose(t *testing.T) {
 	t.Parallel()
 
-	server, err := (&callback.Factory{}).Start(t.Context(), "")
+	server, err := (&callback.Factory{}).Start(t.Context(), "", "state-1")
 	require.NoError(t, err)
 	require.NoError(t, server.Close())
 
@@ -68,13 +72,13 @@ func TestWaitReturnsAfterClose(t *testing.T) {
 func TestStartRejectsARedirectWithoutAHost(t *testing.T) {
 	t.Parallel()
 
-	server, err := (&callback.Factory{}).Start(t.Context(), "/callback")
+	server, err := (&callback.Factory{}).Start(t.Context(), "/callback", "state-1")
 	require.Error(t, err)
 	assert.Nil(t, server)
 }
 
-// fetch performs a GET and returns the body.
-func fetch(t *testing.T, target string) string {
+// fetch performs a GET and returns the status and the body.
+func fetch(t *testing.T, target string) (int, string) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), integrationTimeout)
@@ -88,10 +92,8 @@ func fetch(t *testing.T, target string) string {
 
 	defer func() { _ = resp.Body.Close() }()
 
-	require.Equal(t, http.StatusOK, resp.StatusCode)
-
 	body, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 
-	return string(body)
+	return resp.StatusCode, string(body)
 }

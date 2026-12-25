@@ -22,10 +22,6 @@ type AuthorizationError struct {
 }
 
 var (
-	// ErrStateMismatch is returned when the callback state does not match
-	// the state sent to the authorization server.
-	ErrStateMismatch = errors.New("state mismatch")
-
 	// ErrIssuerMismatch is returned when the callback names an authorization
 	// server other than the one the user was sent to.
 	//
@@ -59,9 +55,6 @@ var (
 
 	// errMissingCode is returned when the redirect has no authorization code.
 	errMissingCode = errors.New("authorization code is missing")
-
-	// errEmptyState is returned when a nonce produces an empty state.
-	errEmptyState = errors.New("generated state is empty")
 )
 
 // Error returns the code and the reason.

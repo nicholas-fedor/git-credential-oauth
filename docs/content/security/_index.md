@@ -23,7 +23,7 @@ This program ships no OAuth application, and no client ID or secret except for G
 ## Sign-in protections
 
 - **PKCE.** Every browser sign-in sends an S256 code challenge, so an intercepted authorization code cannot be exchanged without the verifier this process holds.
-- **State.** Every sign-in carries a random `state`, and a redirect that does not match is rejected.
+- **State.** Every sign-in carries a random `state`. The local server refuses a request that does not carry it and keeps waiting, so a web page or an old tab cannot end the sign-in.
 - **Loopback redirect.** The local server binds `127.0.0.1` only, on a port the system chooses for each sign-in, and stops when the sign-in ends. Unless you set `oauthRedirectURL`, there is no fixed port for another program to claim first.
 - **HTTPS remotes only.** Git sends the credential over the connection the remote uses, so a request for a remote with any other protocol is refused.
 - **Encrypted endpoints.** Every authorization, token, and device endpoint must use `https`, including one you configure. A redirect from an endpoint is followed only to an `https` address on the same host, so a redirect cannot send a code or client secret to another server.

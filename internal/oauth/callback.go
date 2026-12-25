@@ -22,7 +22,10 @@ type Callback interface {
 
 	// Wait blocks until the authorization redirect arrives or ctx ends.
 	//
-	// Duplicate-request handling belongs to the callback implementation.
+	// The callback passes over every request without the state given to
+	// [CallbackFactory.Start], so the query belongs to this sign-in. Only the
+	// first request with that state counts.
+	//
 	// A Wait error, including context cancellation, is returned to the caller.
 	//
 	// Parameters:
@@ -46,14 +49,17 @@ type Callback interface {
 type CallbackFactory interface {
 	// Start binds a listener for redirectURL and returns a Callback.
 	//
+	// It refuses an empty state.
+	//
 	// Parameters:
 	//   - ctx: cancellation and deadline.
 	//   - redirectURL: configured redirect URI, possibly with a zero port.
+	//   - state: CSRF state that the redirect must carry.
 	//
 	// Returns:
 	//   - Callback: listening callback. The caller must Close it.
 	//   - error: non-nil when the listener cannot start.
-	Start(ctx context.Context, redirectURL string) (Callback, error)
+	Start(ctx context.Context, redirectURL, state string) (Callback, error)
 }
 
 // closeCallback releases callback and wraps a non-nil close error.
