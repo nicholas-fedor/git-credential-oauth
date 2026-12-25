@@ -20,13 +20,25 @@ sh /tmp/gc-oauth-install.sh
 
 On Linux it installs a native package when it is running as root or can use `sudo`, and otherwise extracts the release archive. On macOS it always extracts the archive. It refuses to run on Windows.
 
-After installing, it runs `git-credential-oauth configure`, except in three cases:
+After installing, it runs `git-credential-oauth configure`, except in these cases:
 
 | Situation | Why it skips | What to do |
 | --- | --- | --- |
-| A `credential.helper` is already set for your user | `configure` replaces the list, and silently discarding an existing setup would be worse than making you decide | Run `git-credential-oauth configure` yourself after checking `git config --get-all credential.helper` |
-| `git` is not on your `PATH` | There is nothing to configure | Install Git, then run `configure` |
-| The script is running as `root` | It would configure root's global Git config instead of yours | Run `configure` as your normal user |
+| The program was already installed | An update must not change which helpers Git uses | Nothing, unless Git does not use the helper yet. Then follow the steps below |
+| A `credential.helper` is already set for your user | `configure` replaces the list, and silently discarding an existing setup would be worse than making you decide | Follow the steps below |
+| `git` is not on your `PATH` | There is nothing to configure | Install Git, then follow the steps below |
+| Git cannot read your global config, or `GIT_CONFIG` is set | The script cannot tell whether you already have helpers | Fix the config or unset `GIT_CONFIG`, then follow the steps below |
+| The script is running as `root` | It would configure root's global Git config instead of yours | Follow the steps below as your normal user |
+
+To finish the setup yourself, first see which helpers you have:
+
+```bash
+git config --global --includes --get-all credential.helper
+```
+
+- **It prints nothing.** No helper is set, so run `git-credential-oauth configure`.
+- **It prints helpers.** `configure` replaces the list and does not keep a copy. Run it only if you no longer need those helpers. To keep them, [add this helper by hand](/configuration/#registering) instead.
+- **It prints an error.** You may still have helpers that Git cannot show. Fix the error and check again before you run `configure`.
 
 ### Environment variables
 

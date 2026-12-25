@@ -30,7 +30,7 @@ A personal access token is a long-lived secret you create by hand, paste into a 
 curl -sSfL https://raw.githubusercontent.com/nicholas-fedor/git-credential-oauth/main/scripts/install.sh | sh
 ```
 
-The script installs the program and runs `git-credential-oauth configure`, unless a `credential.helper` is already set or it is running as root.
+The script installs the program. On a first install it also runs `git-credential-oauth configure`, unless a `credential.helper` is already set or it is running as root.
 
 Then register an OAuth application on the forge and record it. For GitHub:
 

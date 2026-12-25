@@ -19,13 +19,23 @@ This program ships no OAuth application, and no client ID or secret except for G
 ## Sign-in protections
 
 - **PKCE.** Every browser sign-in sends an S256 code challenge, so an intercepted authorization code cannot be exchanged without the verifier this process holds.
-- **State.** Every sign-in carries a random `state`, and a redirect that does not match is rejected.
+- **State.** Every sign-in carries a random `state`. The local server refuses a request that does not carry it and keeps waiting, so a web page or an old tab cannot end the sign-in.
 - **Loopback redirect.** The local server binds `127.0.0.1` only, on a port the system chooses for each sign-in, and stops when the sign-in ends. Unless you set `oauthRedirectURL`, there is no fixed port for another program to claim first.
-- **Encrypted endpoints.** Every authorization, token, and device endpoint must use `https`. An endpoint you configure with `http` is refused, and so is a self-hosted remote with an `http` URL.
-- **Published metadata is checked.** When a self-hosted server publishes its endpoints, the document is used only if its issuer is the host that served it, and a document that names an endpoint twice is rejected.
+- **HTTPS remotes only.** Git sends the credential over the connection the remote uses, so a request for a remote with any other protocol is refused.
+- **Encrypted endpoints.** Every authorization, token, and device endpoint must use `https`, including one you configure. A redirect from an endpoint is followed only to an `https` address on the same host, so a redirect cannot send a code or client secret to another server.
+- **Endpoint keys need a host.** An endpoint key that names a server other than the remote is used only when it is scoped to a host. Otherwise any remote could receive a token for that server.
+- **Client keys need a host.** An unscoped client ID or secret is used only on a [known hostname](/forges/#how-a-host-is-classified). Any other remote could use it to receive a token from the forge that issued it.
+- **Published metadata is checked.** When a self-hosted server publishes its endpoints, the document is used only if it arrived over HTTPS and its issuer and every endpoint are on the host Git asked about. A document that names an endpoint twice is rejected.
+- **Issuer.** When the forge names itself in the redirect, as [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) describes, a name on a different host than the sign-in page is rejected.
+- **Device sign-in page.** With `--device`, the forge's sign-in page must use `https` and be on the host that issued the code. The code may hold only letters, digits, and hyphens. Otherwise the request fails before the code is shown. Setting `oauthDeviceAuthURL` to a URL that names a server lifts the host and code limits for that server.
+- **Text from a server.** Control characters in a server's error or device code are replaced before it is printed, so they cannot change what the terminal shows.
 - **Bounded requests.** Each request to the forge times out after two minutes.
 
-Use HTTPS remotes. The helper answers the host Git asks about, and Git sends the credential over the connection the remote uses.
+**Check the address of the consent page.** Every Gitea and Forgejo server knows this helper by the same client ID. A hostile server can redirect your browser to the consent page of another one, such as codeberg.org, and receive the resulting authorization code. It can do the same with any other application that has no client secret, if it knows the client ID. The issuer check stops this only when the other server names itself in the redirect.
+
+**Check the address of the page where you enter a device code.** A hostile server can request a code from GitHub and show it to you as its own. If you approve it, that server receives a token for your GitHub account. The device sign-in page check cannot see where that page redirects your browser.
+
+In both cases, check the page's host before you approve or enter a code. It should be the host you are cloning from or pushing to. Some forges sign you in on another host, as Google Source does on `accounts.google.com`. Continue on another host only after you confirm that it is your forge's sign-in host. Use a source you already trust, such as the forge's documentation, and not the page or the helper's message.
 
 ## Releases
 

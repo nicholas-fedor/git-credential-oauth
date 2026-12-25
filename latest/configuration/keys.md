@@ -7,10 +7,16 @@ These keys configure the OAuth client. All eight are read with `git config --get
 git config --global credential.https://gitlab.example.com.oauthClientId <client id>
 
 # Applies everywhere, as a fallback.
-git config --global credential.oauthClientId <client id>
+git config --global credential.oauthExpiryMargin 5m
 ```
 
 The most specific matching URL wins, so a host-scoped value overrides an unscoped one, and a host may be a wildcard such as `https://*.googlesource.com`. Values are trimmed, and an unset key is not an error.
+
+**Scope a client ID, a client secret, and an endpoint URL to a host.** Each belongs to one server, but an unscoped key applies to every remote. A hostile remote could use it to receive a token for that server.
+
+The helper refuses an unscoped `oauthAuthURL`, `oauthTokenURL`, or `oauthDeviceAuthURL` that names a server other than the remote. A path such as `/oauth/token` needs no scope, because it stays on the remote.
+
+The helper uses an unscoped `oauthClientId` or `oauthClientSecret` only on a [known hostname](/forges/#how-a-host-is-classified), such as `github.com`, and ignores it on every other host. A remote cannot change where a known host signs you in.
 
 Set these with `--global`. Git also reads `credential.*` keys from a repository's own config, but a key there applies only in that repository.
 
@@ -44,11 +50,13 @@ The OAuth application's client secret.
 git config --global credential.https://github.com.oauthClientSecret <client secret>
 ```
 
-Required only by the browser grant, and only on hosts whose application comes with a secret. GitHub, GitHub Enterprise Server, Bitbucket, and Google Source do. GitLab, Gitea, and Forgejo do not when the application is registered with its confidential option cleared, and neither does any PKCE-only server.
+GitHub, GitHub Enterprise Server, and Bitbucket require it for the browser grant. Without it, the helper stops before opening a browser. The check covers only the forge's default token endpoint. A different one, set with `oauthTokenURL` or published by the server, follows its own rules.
 
-**The device grant never sends a secret.** On a headless machine using `--device`, leave this unset.
+Google calls the secret optional for a Desktop app client, but creates one with every client, so set it. GitLab, Gitea, and Forgejo need none when the application is registered with its confidential option cleared, and neither does any PKCE-only server.
 
-A secret for an application installed on users' machines cannot really be kept secret, and GitHub, Bitbucket, and Google treat it accordingly. Still keep it out of anything you share or publish, such as a dotfiles repository: anyone holding it can present your application's name on a consent page.
+**The device grant needs no secret.** On a headless machine using `--device`, leave this unset. A secret that is set is still sent to the token endpoint.
+
+A secret for an application installed on users' machines cannot really be kept secret, and GitHub, Bitbucket, and Google treat it accordingly. Still keep it out of anything you share or publish, such as a dotfiles repository: anyone holding it can present your application's name on a consent page. An unscoped secret is also sent to every known host you sign in to.
 
 ## `oauthScopes`
 
@@ -64,16 +72,15 @@ Defaults per family:
 | --- | --- |
 | GitHub, GitHub Enterprise Server | `repo gist workflow` |
 | GitLab | `read_repository write_repository` |
-| Forgejo, including codeberg.org | `read:repository write:repository` |
-| Gitea, including gitea.com | None |
+| Gitea and Forgejo, including gitea.com and codeberg.org | `read:repository write:repository` |
 | Bitbucket | `repository repository:write` |
 | Google Source | `https://www.googleapis.com/auth/gerritcodereview` |
 
-Two cautions.
-
 **Requesting less on GitHub is harder than it looks.** `repo` is what grants Git access to private repositories, and GitHub has no narrower OAuth scope for it. Without `workflow`, pushes that change files under `.github/workflows` are rejected. Without `gist`, gists cannot be pushed.
 
-**Do not give Gitea or Forgejo GitLab's scope names.** `read_repository` and `write_repository` are GitLab's; Forgejo's are `read:repository` and `write:repository`. With `--verbose`, this helper warns when a Gitea or Forgejo host is configured with GitLab-shaped scopes.
+**Do not give Gitea or Forgejo GitLab's scope names.** `read_repository` and `write_repository` are GitLab's. With `--verbose`, this helper warns when a Gitea or Forgejo host is configured with GitLab-shaped scopes.
+
+**A Gitea or Forgejo sign-in keeps the access you first approved.** A sign-in approved without scopes can use your whole account, and refreshing its token does not narrow it. To limit it to repositories, [revoke the approval](/troubleshooting/#authorization-error-server_error), [clear the stored token](/troubleshooting/#start-over), and sign in again. Older servers can ignore the scopes and give full access anyway.
 
 ## `oauthAuthURL`
 
@@ -114,6 +121,10 @@ git config --global credential.https://forge.example.com.oauthDeviceAuthURL http
 Needed when your instance supports the device grant at a non-standard path. GitLab's is `/oauth/authorize_device` and is already the default for that family; GitHub's is `/login/device/code`.
 
 A host with no device endpoint cannot use `--device` and says so rather than falling back to a browser.
+
+A value that names a server lets that server send you to a sign-in page on another host. Both `https://sso.example.com/device/code` and `//sso.example.com/device/code` name one. **Use either form only for a server you trust.** Some providers need it. Google's endpoint is on `oauth2.googleapis.com` and its page is on `www.google.com`.
+
+A path such as `/device/code` names no server, so the limits on the page's host and the code still apply. [Security](/security/#sign-in-protections) describes them.
 
 ## `oauthRedirectURL`
 

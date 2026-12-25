@@ -15,11 +15,11 @@ Git talks to credential helpers over standard input and output. For each helper 
 Git sends at least `protocol` and `host`, and may add `username`, `path`, `wwwauth[]` (the server's `WWW-Authenticate` challenges), `capability[]`, and an `oauth_refresh_token` that an earlier helper in the list returned.
 
 1. **Read the configuration.** Every `credential.*oauth*` key is read with `git config --get-urlmatch` against `<protocol>://<host>`. See [Configuration keys](/configuration/keys/).
-2. **Classify the host.** A known hostname, a `gitlab.`, `gitea.`, `forgejo.`, or `github.` prefix, the `WWW-Authenticate` realm, or a `.googlesource.com` suffix decides the forge family, and with it the endpoints and scopes. See [How a host is classified](/forges/#how-a-host-is-classified).
-3. **Refine the endpoints.** For a host that is not in the built-in list, the helper fetches `https://<host>/.well-known/oauth-authorization-server`. If the document names this host as its issuer, its endpoints replace the derived ones.
+2. **Classify the host.** A known hostname decides the forge family, and with it the endpoints and scopes. For any other host, the `WWW-Authenticate` realm decides, or else the hostname's prefix. See [How a host is classified](/forges/#how-a-host-is-classified).
+3. **Refine the endpoints.** For a host that is not in the built-in list, the helper fetches `https://<host>/.well-known/oauth-authorization-server`. If the document names this host as its issuer and every endpoint in it is on this host, its endpoints replace the derived ones. GitLab's document lists the device grant without its endpoint, so the helper uses GitLab's usual path for it.
 4. **Check the client.** With no client ID, or no authorization or token endpoint, the helper stops with exit status 2 and a message saying where to register an application and which keys to set. Nothing is sent to the forge.
 5. **Refresh, if possible.** Given a refresh token, the helper exchanges it for a new access token. No browser opens. If the exchange fails, it falls through to a new sign-in.
-6. **Sign in.** Without `--device`, the browser grant runs. With it, the device grant runs, or the request fails at once if the forge has no device grant.
+6. **Sign in.** Without `--device`, the browser grant runs, or the helper stops with exit status 2 if the forge requires a client secret and none is set. With it, the device grant runs, or the request fails at once if the forge has no device grant.
 7. **Answer.** The helper writes the credential and exits 0.
 
 ## The browser grant
@@ -27,15 +27,17 @@ Git sends at least `protocol` and `host`, and may add `username`, `path`, `wwwau
 This is the OAuth authorization code grant with PKCE, as [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) describes for native applications.
 
 1. The helper starts a web server on `127.0.0.1`, on a free port the system picks.
-2. It opens the forge's authorization page in your browser with `xdg-open` on Linux, `open` on macOS, or `start` on Windows. The request carries the client ID, the scopes, a random `state`, an S256 PKCE challenge, and `http://127.0.0.1:<port>` as the redirect.
-3. You approve. The forge redirects your browser to the local server with an authorization code, and the page tells you to return to Git.
-4. The helper checks `state`, then exchanges the code and the PKCE verifier, and the client secret when you configured one, for a token.
+2. It opens the forge's authorization page in your browser with `xdg-open` on Linux, `open` on macOS, or `ShellExecuteW` on Windows. It opens only `https` addresses. The request carries the client ID, the scopes, a random `state`, an S256 PKCE challenge, and `http://127.0.0.1:<port>` as the redirect.
+3. You approve. The forge redirects your browser to the local server with the `state` and an authorization code, and the page tells you to return to Git. The server ignores a request with any other `state`.
+4. The helper checks `iss` when the forge sends it. It then exchanges the code and the PKCE verifier, and the client secret when you configured one, for a token.
 
 The helper waits as long as it takes you to approve. Press Ctrl-C in the terminal to give up.
 
 ## The device grant
 
-The device grant, [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628), signs in from a machine without a browser. The helper asks the forge for a code, prints the code and a URL on standard error, with a QR code when the forge provides a direct link, and polls until you approve on another device. GitHub sends no client secret for this grant.
+The device grant, [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628), signs in from a machine without a browser. The helper asks the forge for a code, prints the code and a URL on standard error, with a QR code when the forge provides a direct link, and polls until you approve on another device. GitHub needs no client secret for this grant.
+
+The URL must be on the host that issued the code, as [Security](/security/#sign-in-protections) explains.
 
 Only GitHub, GitHub Enterprise Server, and GitLab offer it. See [Device grant](/forges/#device-grant).
 

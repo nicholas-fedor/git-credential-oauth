@@ -52,9 +52,25 @@ git config --get-urlmatch credential.oauthClientId https://github.com
 
 No output means the key's URL does not match the remote. Keys are matched by scheme and host, and `https://gist.github.com` does not inherit from `https://github.com`.
 
+If the message ends with `Ignored, because a key with no host scope applies to every remote`, the keys listed there are set without a host. Set the keys named before it instead, which include the host. [Configuration keys](/configuration/keys/) explains why.
+
+### `Signing in with a browser needs the application's client secret`
+
+The forge refuses a browser sign-in without the client secret, so the helper exited with status 2 before opening one. Set the key the message names. [Forges](/forges/) shows where to find the secret.
+
+On GitHub and GitHub Enterprise Server, `--device` signs in without a secret. Tick **Enable Device Flow** in the application's settings first, or the forge answers `device_flow_disabled`.
+
+### `remote must use https`
+
+The remote uses a protocol such as `http`, which would send the token unencrypted. Change the remote to `https`:
+
+```bash
+git remote set-url origin https://forge.example.com/owner/repo.git
+```
+
 ### `browser command not found`
 
-The helper could not find `xdg-open` on Linux, `open` on macOS, or `cmd` on Windows, so it cannot open the sign-in page. This is common over SSH and in containers. Install `xdg-utils`, or use the device grant on GitHub or GitLab:
+The helper could not find `xdg-open` on Linux or `open` on macOS, so it cannot open the sign-in page. This is common over SSH and in containers. Install `xdg-utils`, or use the device grant on GitHub or GitLab:
 
 ```bash
 git-credential-oauth --device configure
@@ -92,9 +108,62 @@ The storage helper is not installed, so nothing is ever stored and every operati
 git-credential-oauth configure --storage cache
 ```
 
-### `state mismatch`
+### `This is not the sign-in that Git is waiting for`
 
-The browser returned to the helper with a different sign-in than the one it started, usually from an old tab. Close the tab and run the command again.
+The browser shows this when it reaches the helper with a different sign-in than the one in progress, usually from an old tab. The helper keeps waiting. Close that tab and finish the sign-in in the tab that the helper opened. If you see this in that tab, press Ctrl-C in the terminal and run the command again.
+
+### `issuer mismatch`
+
+The sign-in was answered by a different server than the one the helper opened. The message names both. Do not retry until you know why the first server sent you to the second. If your forge does sign in through another host, set `oauthAuthURL` and `oauthTokenURL` to that host as [Configuration keys](/configuration/keys/) describes.
+
+### `oauth endpoint key has no host scope`
+
+The keys in the message name a server but apply to every remote. [Configuration keys](/configuration/keys/) explains the risk. For each key, list every place that sets it. Run this at the top of the repository, because its own config can set the key too. The first command is there because `git config` reads `GIT_CONFIG`, and this helper does not:
+
+```bash
+unset GIT_CONFIG
+git config --show-origin --get-all credential.oauthTokenURL
+```
+
+Remove the key from each of them:
+
+- **A `file:` entry** is a config file. Run `git config --file <path> --unset-all credential.oauthTokenURL`.
+- **A `command line:` entry** comes from environment variables, such as `GIT_CONFIG_COUNT`. Remove the key where they are set.
+- **No entry** means the key was passed to one command with `git -c`. Remove it from that command.
+
+Then set the key for the Git host that uses that server:
+
+```bash
+git config --global credential.https://git.example.com.oauthTokenURL https://sso.example.com/token
+```
+
+Use only a host that you trust with a token for that server.
+
+### `redirect refused`
+
+An endpoint sent the helper to an `http` address or to another host, or redirected it too many times. The message gives the reason. If your forge moved its endpoints to another host, set the endpoint keys to that host as [Configuration keys](/configuration/keys/) describes.
+
+### `untrusted device sign-in`
+
+The server's answer to `--device` could send you to a different server, so the helper stopped before it showed a code. The message gives the reason:
+
+- **The sign-in page is on another host.** A hostile server does this to receive a token for your account on that host. Do not retry until you know why the server named it. If your forge does keep its sign-in page on another host, set `oauthDeviceAuthURL` to the full URL of its device endpoint as [Configuration keys](/configuration/keys/#oauthdeviceauthurl) describes.
+- **The sign-in page is not a plain https URL.** The address is missing or uses `http`. It could also contain a user name, or a character a URL cannot hold, such as a space. The forge has to correct it.
+- **The code may hold only letters, digits, and hyphens.** A code with other text could name another address. If your forge does issue such codes, setting `oauthDeviceAuthURL` to a full URL allows them.
+
+### `authorization error: "server_error"`
+
+The server could not complete the sign-in. The message gives the server's reason, if it sent one.
+
+If the reason is `a grant exists with different scope`, you approved the application earlier with other scopes. Forgejo, and Gitea before 28.1, refuse a sign-in that asks for different ones. The scopes change when you edit `oauthScopes`, or when an update to this helper asks for others. Revoke the earlier approval:
+
+1. Open `https://<host>/user/settings/applications`, or the page the message names if it is a different one.
+2. Under **Authorized OAuth2 Applications**, revoke the application.
+3. Run the command again and approve the sign-in.
+
+Revoking also ends the sign-ins on your other computers. Update this helper on them first, because an older version asks for the old scopes and is refused. If Git still sends the old token there, the next command fails and the one after it opens a new sign-in. If Git knows the token has expired, the next command opens one at once.
+
+For any other reason, revoking the approval does not help. The cause is on the server, so check its log or ask its administrator.
 
 ### The forge shows an error instead of a consent page
 
@@ -105,8 +174,14 @@ The browser returned to the helper with a different sign-in than the one it star
 
 The exchange of the authorization code for a token failed, and the error names the forge's reason.
 
-- **GitHub, Bitbucket, Google Source:** the client secret is missing or wrong. Set `oauthClientSecret` for that host, or generate a new secret.
+**The code was refused.** The error is `bad_verification_code` on GitHub, and usually `invalid_grant` on other forges. The code may have expired. Run the command again to start a new sign-in.
+
+**The client was refused.** The error is `incorrect_client_credentials` on GitHub, and usually `invalid_client` on other forges:
+
+- **GitHub, Bitbucket, Google Source:** the client secret is missing or wrong. Set `oauthClientSecret` for that host. If it is already set, generate a new secret and set that one.
 - **GitLab, Gitea, Forgejo:** the application was registered as confidential, so the forge expects a secret. Clear **Confidential** on the application, or set `oauthClientSecret`.
+
+A client ID or secret set without a host is used only on a [known hostname](/forges/#how-a-host-is-classified). On any other host, the error names each key that was ignored.
 
 ## Every command opens a browser
 

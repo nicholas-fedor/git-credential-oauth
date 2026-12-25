@@ -43,7 +43,7 @@ git config --global credential.https://github.com.oauthClientId <client id>
 git config --global credential.https://github.com.oauthClientSecret <client secret>
 ```
 
-GitHub requires the secret when the browser grant exchanges its code for a token. The device grant sends only the client ID, so on a machine that always uses `--device` you can leave the secret unset.
+GitHub requires the secret when the browser grant exchanges its code for a token. The device grant does not need it, so on a machine that always uses `--device` you can leave the secret unset.
 
 **Gists are a separate host.** Git matches these keys by hostname, so `gist.github.com` does not inherit what you set for `github.com`. The same application works for both. Repeat the two commands with `https://gist.github.com`:
 
@@ -127,12 +127,14 @@ git config --global credential.https://android.googlesource.com.oauthClientId <c
 git config --global credential.https://android.googlesource.com.oauthClientSecret <client secret>
 ```
 
-Git accepts a wildcard in the host, so one pair of keys can cover every `googlesource.com` host:
+Git accepts a wildcard in the host, so one pair of keys can cover every host directly under `googlesource.com`:
 
 ```bash
 git config --global 'credential.https://*.googlesource.com.oauthClientId' <client id>
 git config --global 'credential.https://*.googlesource.com.oauthClientSecret' <client secret>
 ```
+
+The wildcard matches one level only. A deeper name, such as `a.b.googlesource.com`, needs keys for that exact host.
 
 ## Anything else
 
@@ -154,16 +156,17 @@ Set `oauthClientSecret` too if the host issues one. Endpoint values may be relat
 
 The forge family decides the endpoints, the scopes, and which grants are offered. It is worked out for each request, in this order:
 
-1. **A known hostname.** `github.com`, `gist.github.com`, `gitlab.com`, `gitlab.freedesktop.org`, `gitlab.gnome.org`, `code.videolan.org`, `salsa.debian.org`, `gitlab.haskell.org`, `gitlab.alpinelinux.org`, `codebase.helmholtz.cloud`, `invent.kde.org`, `gitea.com`, `codeberg.org`, `bitbucket.org`, and `android.googlesource.com`.
-2. **A hostname prefix.** `gitlab.` is GitLab, `gitea.` is Gitea, `forgejo.` is Forgejo, and `github.` is GitHub Enterprise Server.
-3. **The `WWW-Authenticate` realm** the server sent: `GitLab`, `Gitea`, `Forgejo`, or `GitHub`.
-4. **A `.googlesource.com` suffix**, which is Google Source.
+1. **A known hostname.** `github.com`, `gist.github.com`, `gitlab.com`, `gitlab.freedesktop.org`, `gitlab.gnome.org`, `code.videolan.org`, `salsa.debian.org`, `gitlab.haskell.org`, `gitlab.alpinelinux.org`, `codebase.helmholtz.cloud`, `invent.kde.org`, `gitea.com`, `codeberg.org`, `bitbucket.org`, and every host under `googlesource.com`.
+2. **The `WWW-Authenticate` realm** the server sent: `GitLab`, `Gitea`, `Forgejo`, or `GitHub`. Forgejo sends `Gitea`, and this helper treats the two the same.
+3. **A hostname prefix.** `gitlab.` is GitLab, `gitea.` is Gitea, `forgejo.` is Forgejo, and `github.` is GitHub Enterprise Server.
 
 A host that matches none of these is unrecognized, and is configured as described under [Anything else](#anything-else).
 
+Git passes on the realm after the server asks for a sign-in. A request you type by hand has none, so add a line such as `wwwauth[]=Basic realm="Gitea"` to test a host that is recognized by its realm.
+
 Being known means this helper knows the host's family and endpoints. It does not mean an application ships for it.
 
-For a self-hosted GitLab, Gitea, Forgejo, or GitHub Enterprise Server instance, the endpoints are derived from the remote's root. For any host outside the known list, endpoints the server publishes as OAuth authorization server metadata are used instead, which can spare an unrecognized host the two endpoint keys.
+For a self-hosted GitLab, Gitea, Forgejo, or GitHub Enterprise Server instance, the endpoints are derived from the remote's root. For any host outside the known list, endpoints the server publishes as OAuth authorization server metadata are used instead, which can spare an unrecognized host the two endpoint keys. Published endpoints on a different host than the remote are ignored, so set the endpoint keys for a server that signs in somewhere else.
 
 ## Device grant
 

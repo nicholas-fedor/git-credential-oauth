@@ -18,10 +18,10 @@ git-credential-oauth version
 
 ## 2. Configure Git
 
-The install script runs this step for you unless `credential.helper` was already set, `git` was not on your `PATH`, or it ran as root. Otherwise, check what you have first, because `configure` **replaces** the helper list:
+On a first install, the script usually runs this step for you. [Installation](/installation/#what-it-does) lists the cases where it does not. If you run it yourself, check what you have first, because `configure` **replaces** the helper list:
 
 ```bash
-git config --global --get-all credential.helper
+git config --global --includes --get-all credential.helper
 git-credential-oauth configure
 ```
 
@@ -97,7 +97,7 @@ git-credential-oauth --device configure
 
 Each sign-in then prints a code and a URL on the terminal, with a QR code when the forge provides a direct link. Open the URL on any device and enter the code.
 
-Without `--device`, the helper needs a browser it can open on this machine. If it cannot find one, the request fails with `browser command not found`.
+Without `--device`, the helper needs a browser it can open on this machine. If it cannot open one, the request fails, for example with `browser command not found`.
 
 ## Undo it
 
