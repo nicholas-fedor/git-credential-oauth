@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Ignore requests that are not the redirect by @nicholas-fedor in [#143](https://github.com/nicholas-fedor/git-credential-oauth/pull/143)
 - Repeat a token request only when the client is refused by @nicholas-fedor in [#141](https://github.com/nicholas-fedor/git-credential-oauth/pull/141)
 - Poll once per interval in the device grant by @nicholas-fedor in [#139](https://github.com/nicholas-fedor/git-credential-oauth/pull/139)
 - Make the device grant work on self-hosted GitLab by @nicholas-fedor in [#137](https://github.com/nicholas-fedor/git-credential-oauth/pull/137)
