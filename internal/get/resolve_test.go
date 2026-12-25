@@ -380,42 +380,48 @@ func TestResolveMarksAConfiguredDeviceHost(t *testing.T) {
 	}
 }
 
-// TestResolveMarksARequiredSecret checks the forge's rule about the client secret
-// applies only at the forge's own token endpoint.
+// TestResolveLimitsForgeRulesToItsTokenEndpoint checks the forge's rules about the
+// client secret and the client ID apply only at the forge's own token endpoint.
 //
 // Without a realm, a GitLab server at a github. host is taken for GitHub
 // Enterprise. It works without a secret once its own endpoints are set.
-func TestResolveMarksARequiredSecret(t *testing.T) {
+func TestResolveLimitsForgeRulesToItsTokenEndpoint(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
 		host     string
 		tokenURL string
+		style    oauth2.AuthStyle
 		want     bool
 	}{
 		"same path": {
 			host:     "github.com",
 			tokenURL: "/login/oauth/access_token",
+			style:    oauth2.AuthStyleInParams,
 			want:     true,
 		},
 		"same endpoint in full": {
 			host:     "github.com",
 			tokenURL: "https://GitHub.com:443/login/oauth/access_token",
+			style:    oauth2.AuthStyleInParams,
 			want:     true,
 		},
 		"another path": {
 			host:     "github.example.invalid",
 			tokenURL: "/oauth/token",
+			style:    oauth2.AuthStyleAutoDetect,
 			want:     false,
 		},
 		"another server": {
 			host:     "github.com",
 			tokenURL: "https://sso.example.com/login/oauth/access_token",
+			style:    oauth2.AuthStyleAutoDetect,
 			want:     false,
 		},
-		"no such rule": {
+		"no rule about the secret": {
 			host:     "gitlab.com",
 			tokenURL: "/oauth/token",
+			style:    oauth2.AuthStyleInParams,
 			want:     false,
 		},
 	}
@@ -434,6 +440,7 @@ func TestResolveMarksARequiredSecret(t *testing.T) {
 			})
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got.Input.SecretRequired)
+			assert.Equal(t, tt.style, got.Config.Endpoint.AuthStyle)
 		})
 	}
 }
@@ -619,22 +626,7 @@ func TestApplyEndpointOverrides(t *testing.T) {
 	assert.Equal(t, "https://git.example.com/oauth/authorize", got.Endpoint.AuthURL, "relative to the remote")
 	assert.Equal(t, "https://sso.example.com/token", got.Endpoint.TokenURL, "absolute is kept")
 	assert.Empty(t, got.Endpoint.DeviceAuthURL, "an empty value clears the device endpoint")
-	assert.Equal(t, oauth2.AuthStyleAutoDetect, got.Endpoint.AuthStyle, "another server has its own rules")
-
-	moved, err := applyEndpointOverrides(base, gitURL, configOverrides{TokenURL: "/sso/t", TokenURLFound: true})
-	require.NoError(t, err)
-	assert.Equal(t, oauth2.AuthStyleAutoDetect, moved.Endpoint.AuthStyle, "another path has its own rules")
-
-	same, err := applyEndpointOverrides(base, gitURL, configOverrides{
-		AuthURL:            "https://sso.example.com/a",
-		AuthURLFound:       true,
-		TokenURL:           "/t",
-		TokenURLFound:      true,
-		DeviceAuthURL:      "https://sso.example.com/d",
-		DeviceAuthURLFound: true,
-	})
-	require.NoError(t, err)
-	assert.Equal(t, oauth2.AuthStyleInParams, same.Endpoint.AuthStyle, "the forge's own token endpoint")
+	assert.Equal(t, oauth2.AuthStyleInParams, got.Endpoint.AuthStyle)
 
 	device, err := applyEndpointOverrides(forge.Client{}, gitURL, configOverrides{
 		DeviceAuthURL:      "https://sso.example.com/device",

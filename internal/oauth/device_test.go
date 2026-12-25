@@ -7,11 +7,22 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
+)
+
+// Places where a token request can have the client ID.
+const (
+	// placeHeader is the Authorization header.
+	placeHeader = "header"
+	// placeBody is the request body.
+	placeBody = "body"
 )
 
 // countingPrompter counts prompts and returns a fixed error.
@@ -20,11 +31,80 @@ type countingPrompter struct {
 	calls int
 }
 
+// pollServer is an authorization server whose user approves after two polls.
+type pollServer struct {
+	// last is the time of the newest token request.
+	last time.Time
+
+	// refusal is the error code for a poll without the client ID in an accepted
+	// place. When it is empty, the server answers with only a 401 status.
+	refusal string
+
+	// accepts are the places where the server looks for the client ID.
+	accepts []string
+
+	// polls has the place and the wait of every token request.
+	polls []string
+
+	// pending is the number of polls left until the approval.
+	pending int
+}
+
 // PromptDevice counts the call.
 func (p *countingPrompter) PromptDevice(context.Context, string, string, string) error {
 	p.calls++
 
 	return p.err
+}
+
+// ServeHTTP issues a device code and answers polls for its token.
+//
+// A poll less than 5 seconds after the one before it gets slow_down.
+func (s *pollServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.URL.Path == "/device/code" {
+		s.last = time.Now()
+		_, _ = w.Write([]byte(`{"device_code":"d","user_code":"U",` +
+			`"verification_uri":"https://git.example.com/device","expires_in":900,"interval":5}`))
+
+		return
+	}
+
+	place := placeBody
+	if _, _, found := r.BasicAuth(); found {
+		place = placeHeader
+	}
+
+	wait := time.Since(s.last)
+	s.last = time.Now()
+	s.polls = append(s.polls, place+" after "+wait.String())
+
+	accepted := slices.Contains(s.accepts, place)
+
+	var code string
+
+	switch {
+	case !accepted && s.refusal == "":
+		w.WriteHeader(http.StatusUnauthorized)
+
+		return
+	case !accepted:
+		code = s.refusal
+	case wait < 5*time.Second:
+		code = "slow_down"
+	case s.pending > 0:
+		s.pending--
+
+		code = "authorization_pending"
+	default:
+		_, _ = w.Write([]byte(`{"access_token":"access","token_type":"bearer"}`))
+
+		return
+	}
+
+	w.WriteHeader(http.StatusBadRequest)
+	_, _ = w.Write([]byte(`{"error":"` + code + `"}`))
 }
 
 // TestAcquireDeviceRefusesAnUnsupportedForge checks nothing is sent.
@@ -143,6 +223,90 @@ func TestAcquireDeviceRefusesARedirectToAnotherHost(t *testing.T) {
 	_, err := acq.acquireDevice(t.Context(), cfg, Input{DeviceHostConfigured: true})
 	require.ErrorContains(t, err, `redirect refused: "other.example.com" is not "sso.example.com"`)
 	assert.Zero(t, prompter.calls)
+}
+
+// TestAcquireDevicePollsOncePerInterval checks when each poll is sent and where
+// it has the client ID.
+func TestAcquireDevicePollsOncePerInterval(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		wantErr string
+		refusal string
+		accepts []string
+		want    []string
+		style   oauth2.AuthStyle
+	}{
+		"server takes both": {
+			accepts: []string{placeHeader, placeBody},
+			want:    []string{"body after 5s", "body after 5s", "body after 5s"},
+		},
+		"server takes only a header": {
+			accepts: []string{placeHeader},
+			refusal: "invalid_client",
+			want:    []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
+		},
+		"server takes only a header and names another error": {
+			accepts: []string{placeHeader},
+			refusal: "unauthorized_client",
+			want:    []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
+		},
+		"server takes only a header and names no error": {
+			accepts: []string{placeHeader},
+			want:    []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
+		},
+		"server does not know the client": {
+			refusal: "invalid_client",
+			want:    []string{"body after 5s", "header after 5s"},
+			wantErr: "invalid_client",
+		},
+		"user declines": {
+			refusal: "access_denied",
+			want:    []string{"body after 5s"},
+			wantErr: "access_denied",
+		},
+		"set to the header": {
+			style:   oauth2.AuthStyleInHeader,
+			accepts: []string{placeHeader, placeBody},
+			want:    []string{"header after 5s", "header after 5s", "header after 5s"},
+		},
+		"set to the body": {
+			style:   oauth2.AuthStyleInParams,
+			accepts: []string{placeHeader},
+			refusal: "invalid_client",
+			want:    []string{"body after 5s"},
+			wantErr: "invalid_client",
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				handler := &pollServer{accepts: tt.accepts, refusal: tt.refusal, pending: 2}
+				server := httptest.NewTestServer(t, handler)
+				acq := &ConfigAcquirer{Prompter: &countingPrompter{}, Doer: server.Client()}
+				cfg := oauth2.Config{ClientID: "id", Endpoint: oauth2.Endpoint{
+					DeviceAuthURL: "https://git.example.com/device/code",
+					TokenURL:      "https://git.example.com/token",
+					AuthStyle:     tt.style,
+				}}
+
+				token, err := acq.acquireDevice(t.Context(), cfg, Input{})
+				assert.Equal(t, tt.want, handler.polls)
+
+				if tt.wantErr != "" {
+					require.ErrorContains(t, err, tt.wantErr)
+
+					return
+				}
+
+				require.NoError(t, err)
+				assert.Equal(t, "access", token.AccessToken)
+			})
+		})
+	}
 }
 
 // TestCheckDeviceAuth covers each response that is refused.

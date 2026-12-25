@@ -6,7 +6,9 @@ package oauth
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -25,6 +27,18 @@ const (
 	//
 	// See https://datatracker.ietf.org/doc/html/rfc3986#section-2.
 	urlCharacters = codeCharacters + "._~:/?#[]@!$&'()*+,;=%"
+)
+
+// Error codes for a client that the token endpoint does not accept.
+//
+// See https://datatracker.ietf.org/doc/html/rfc6749#section-5.2.
+const (
+	// codeInvalidClient means that the server could not identify the client.
+	codeInvalidClient = "invalid_client"
+
+	// codeUnauthorizedClient means that the client may not use the grant. Some
+	// servers also send it when they find no client ID where they look for one.
+	codeUnauthorizedClient = "unauthorized_client"
 )
 
 // acquireDevice runs the RFC 8628 device authorization grant.
@@ -78,12 +92,68 @@ func (a *ConfigAcquirer) acquireDevice(
 		return Token{}, fmt.Errorf("prompt device: %w", err)
 	}
 
+	return pollDevice(ctx, cfg, auth)
+}
+
+// pollDevice asks for the token once per interval until the user decides.
+//
+// Without a set style, the library sends each poll twice, because it tries a
+// header and then the body for the client ID. A server can answer the second
+// request with slow_down, which makes every later wait 5 seconds longer. Each
+// poll here uses one style. It starts with the body and changes to the header
+// when the server refuses the client.
+//
+// Parameters:
+//   - ctx: cancellation and deadline.
+//   - cfg: OAuth client configuration. A set style is the only one used.
+//   - auth: response from the device endpoint.
+//
+// Returns:
+//   - Token: access token from the device grant.
+//   - error: refusal by the user or the server, or an expired code.
+func pollDevice(
+	ctx context.Context,
+	cfg oauth2.Config,
+	auth *oauth2.DeviceAuthResponse,
+) (Token, error) {
+	detect := cfg.Endpoint.AuthStyle == oauth2.AuthStyleAutoDetect
+	if detect {
+		cfg.Endpoint.AuthStyle = oauth2.AuthStyleInParams
+	}
+
 	token, err := cfg.DeviceAccessToken(ctx, auth)
+	if detect && refusesClient(err) {
+		cfg.Endpoint.AuthStyle = oauth2.AuthStyleInHeader
+
+		token, err = cfg.DeviceAccessToken(ctx, auth)
+	}
+
 	if err != nil {
 		return Token{}, fmt.Errorf("device access token: %w", quoteBody(err))
 	}
 
 	return FromOAuth2(token), nil
+}
+
+// refusesClient reports whether the token endpoint refused the client itself.
+//
+// Some servers do this with a 401 status and no OAuth error code.
+//
+// Parameters:
+//   - err: error from a token request.
+//
+// Returns:
+//   - bool: true for an invalid_client or unauthorized_client code, or a 401
+//     status.
+func refusesClient(err error) bool {
+	refusal, matched := errors.AsType[*oauth2.RetrieveError](err)
+	if !matched {
+		return false
+	}
+
+	return refusal.ErrorCode == codeInvalidClient ||
+		refusal.ErrorCode == codeUnauthorizedClient ||
+		refusal.Response.StatusCode == http.StatusUnauthorized
 }
 
 // checkDeviceAuth rejects a response that could send the user to another

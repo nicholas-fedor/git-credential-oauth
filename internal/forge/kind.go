@@ -61,7 +61,8 @@ type kindProfile struct {
 	// scopes are the access Git needs, in the family's own scope names.
 	scopes []string
 
-	// authStyle is how a client identifies itself to the token endpoint.
+	// authStyle is how a client identifies itself to the token endpoint. The zero
+	// value tries a header and then the body.
 	authStyle oauth2.AuthStyle
 
 	// setup selects the registration guidance for the family.
@@ -154,6 +155,7 @@ var kindProfiles = [kindCount]kindProfile{
 		scopes:    []string{scopeRepo, scopeGist, scopeWorkflow},
 		setup:     setupGitHub,
 		secret:    secretRequired,
+		authStyle: oauth2.AuthStyleInParams,
 	},
 	KindGitHubEnterprise: {
 		loginHint: loginParamGitHub,
@@ -165,6 +167,7 @@ var kindProfiles = [kindCount]kindProfile{
 			token:     pathOAuthAccessToken,
 			device:    pathGitHubDevice,
 		},
+		authStyle: oauth2.AuthStyleInParams,
 	},
 	KindGitLab: {
 		scopes: []string{scopeReadRepository, scopeWriteRepository},
@@ -174,8 +177,6 @@ var kindProfiles = [kindCount]kindProfile{
 			token:     pathGitLabToken,
 			device:    pathGitLabDevice,
 		},
-		// Detecting the style sends each device poll twice. GitLab answers the
-		// second with slow_down, which makes every later wait 5 seconds longer.
 		authStyle: oauth2.AuthStyleInParams,
 	},
 	KindGitea: {
