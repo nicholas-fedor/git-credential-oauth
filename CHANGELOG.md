@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Make the device grant work on self-hosted GitLab by @nicholas-fedor in [#137](https://github.com/nicholas-fedor/git-credential-oauth/pull/137)
 - Protect the helper list when GIT_CONFIG is set by @nicholas-fedor in [#133](https://github.com/nicholas-fedor/git-credential-oauth/pull/133)
 - Ask Gitea for repository access only by @nicholas-fedor in [#129](https://github.com/nicholas-fedor/git-credential-oauth/pull/129)
 - Trust the realm a server sends over its hostname prefix by @nicholas-fedor in [#127](https://github.com/nicholas-fedor/git-credential-oauth/pull/127)
