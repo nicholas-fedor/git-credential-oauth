@@ -56,7 +56,11 @@ func newCallbackHandler(
 			return
 		}
 
-		first := claimed.CompareAndSwap(false, true)
+		if !claimed.CompareAndSwap(false, true) {
+			writePage(resp, http.StatusOK, renderPage(messageRepeated, version))
+
+			return
+		}
 
 		message := messageAnswered
 		if query.Get("error") != "" {
@@ -65,9 +69,7 @@ func newCallbackHandler(
 
 		writePage(resp, http.StatusOK, renderPage(message, version))
 
-		if first {
-			queries <- query
-		}
+		queries <- query
 	}
 }
 

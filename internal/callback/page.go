@@ -29,6 +29,11 @@ const (
 	messageFailed = "The sign-in failed. " +
 		"You may close this page and return to Git for the reason."
 
+	// messageRepeated is shown for every redirect after the first. It names no
+	// outcome, because only the first one decides that.
+	messageRepeated = "Git already has an answer for this sign-in. " +
+		"You may close this page and return to Git."
+
 	// messageUnknown is shown for a request that is not the redirect.
 	messageUnknown = "This is not the sign-in that Git is waiting for. " +
 		"If Git just opened this page, press Ctrl-C in the terminal and try again."

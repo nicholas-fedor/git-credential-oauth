@@ -143,16 +143,17 @@ func TestHandlerKeepsOnlyTheFirstRedirect(t *testing.T) {
 	queries := make(chan url.Values, 1)
 	handler := newCallbackHandler(queries, "s", "v1")
 
-	send := func(code string) {
+	send := func(code, message string) {
 		recorder := httptest.NewRecorder()
 		handler(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?state=s&code="+code, nil))
 		assert.Equal(t, http.StatusOK, recorder.Code)
+		assert.Equal(t, string(renderPage(message, "v1")), recorder.Body.String())
 	}
 
-	send("first")
+	send("first", messageAnswered)
 	assert.Equal(t, "first", (<-queries).Get("code"))
 
-	send("second")
+	send("second", messageRepeated)
 	assert.Empty(t, queries)
 }
 
@@ -173,12 +174,14 @@ func TestHandlerReportsTheRedirectThatCameFirst(t *testing.T) {
 			))
 
 			assert.Equal(t, http.StatusOK, later.Code)
+			assert.Equal(t, string(renderPage(messageRepeated, "v1")), later.Body.String())
 			assert.Empty(t, queries)
 		},
 	}
 
 	handler(earlier, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?code=c&state=s", nil))
 
+	assert.Equal(t, string(renderPage(messageAnswered, "v1")), earlier.Body.String())
 	require.Len(t, queries, 1)
 	assert.Equal(t, "c", (<-queries).Get("code"))
 }
