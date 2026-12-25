@@ -113,8 +113,7 @@ func setRegistryValue(t *testing.T, path, name, data string) {
 	require.NoError(t, key.SetStringValue(name, data))
 }
 
-// TestOpenPassesWholeURL checks a browser receives the URL as one unchanged
-// argument.
+// TestOpenPassesWholeURL checks a browser receives the whole URL as one argument.
 //
 // Browsers register their command with or without quotes around the URL, so
 // both forms are covered. A temporary scheme replaces https just before the
@@ -122,11 +121,17 @@ func setRegistryValue(t *testing.T, path, name, data string) {
 func TestOpenPassesWholeURL(t *testing.T) {
 	t.Parallel()
 
-	// The first two lines hold every punctuation character a URL allows. The last
-	// one tries to add an argument and a command.
-	const target = "https://example.com/a;b,c(d)'e'*!$@:?scope=repo+gist&q=[1]" +
-		"&redirect_uri=http%3A%2F%2F127.0.0.1%3A4321&code_challenge=x-_Y~#top" +
-		`" --flag="x&calc.exe&%USERNAME%^|<x>\`
+	const (
+		// valid holds every punctuation character a URL allows.
+		valid = "://example.com/a;b,c(d)'e'*!$@:?scope=repo+gist&q=[1]" +
+			"&redirect_uri=http%3A%2F%2F127.0.0.1%3A4321&code_challenge=x-_Y~#top"
+
+		// injected tries to add an argument and a command.
+		injected = `" --flag="x&calc.exe&%USERNAME%^|<x>\`
+
+		// encoded is the injected text as the browser must receive it.
+		encoded = "%22%20--flag=%22x&calc.exe&%25USERNAME%25%5E%7C%3Cx%3E%5C"
+	)
 
 	tests := map[string]string{
 		"quoted":   `"%1"`,
@@ -142,15 +147,11 @@ func TestOpenPassesWholeURL(t *testing.T) {
 
 			scheme, output := registerStubBrowser(t, urlParameter)
 
-			var launched string
-
 			opener := &Opener{launch: func(ctx context.Context, targetURL string) error {
-				launched = scheme + strings.TrimPrefix(targetURL, schemeHTTPS)
-
-				return launch(ctx, launched)
+				return launch(ctx, scheme+strings.TrimPrefix(targetURL, schemeHTTPS))
 			}}
 
-			require.NoError(t, opener.Open(ctx, target))
+			require.NoError(t, opener.Open(ctx, schemeHTTPS+valid+injected))
 
 			var received []byte
 
@@ -162,7 +163,7 @@ func TestOpenPassesWholeURL(t *testing.T) {
 				require.NoError(collect, err)
 				require.NotEmpty(collect, received)
 			}, launchTimeout, 50*time.Millisecond)
-			assert.Equal(t, launched, string(received))
+			assert.Equal(t, scheme+valid+encoded, string(received))
 		})
 	}
 }
