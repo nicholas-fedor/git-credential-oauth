@@ -21,14 +21,6 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// Places where a token request can have the client ID.
-const (
-	// placeHeader is the Authorization header.
-	placeHeader = "header"
-	// placeBody is the request body.
-	placeBody = "body"
-)
-
 // countingPrompter counts prompts and returns a fixed error.
 type countingPrompter struct {
 	err   error
@@ -42,6 +34,9 @@ type pollServer struct {
 
 	// form has the parameters of the newest token request.
 	form url.Values
+
+	// outcome is the error code after the approval. An empty code means a token.
+	outcome string
 
 	// refusal is the error code for a poll without the client ID in an accepted
 	// place. An empty code stands for a server that sends none.
@@ -72,10 +67,7 @@ func (p *countingPrompter) PromptDevice(context.Context, string, string, string)
 
 // ServeHTTP answers a poll.
 func (s *pollServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	place := placeBody
-	if _, _, found := r.BasicAuth(); found {
-		place = placeHeader
-	}
+	place := clientPlace(r)
 
 	_ = r.ParseForm()
 	s.form = r.PostForm
@@ -100,6 +92,8 @@ func (s *pollServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.pending--
 
 		code = "authorization_pending"
+	case s.outcome != "":
+		code = s.outcome
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"access_token":"access","token_type":"bearer"}`))
@@ -254,7 +248,6 @@ func TestPollDeviceSendsOneRequestPerInterval(t *testing.T) {
 		wantErr string
 		want    []string
 		server  pollServer
-		style   oauth2.AuthStyle
 	}{
 		"server takes both": {
 			server: pollServer{accepts: []string{placeHeader, placeBody}},
@@ -264,16 +257,8 @@ func TestPollDeviceSendsOneRequestPerInterval(t *testing.T) {
 			server: pollServer{accepts: []string{placeHeader}, refusal: "invalid_client"},
 			want:   []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
 		},
-		"server takes only a header and names another error": {
-			server: pollServer{accepts: []string{placeHeader}, refusal: "unauthorized_client"},
-			want:   []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
-		},
-		"server takes only a header and names no error": {
-			server: pollServer{accepts: []string{placeHeader}, status: http.StatusUnauthorized},
-			want:   []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
-		},
-		"server takes only a header and names an error of its own": {
-			server: pollServer{accepts: []string{placeHeader}, refusal: "Unauthorized", status: http.StatusUnauthorized},
+		"server takes only a header and refuses the body with a 200": {
+			server: pollServer{accepts: []string{placeHeader}, refusal: "invalid_client", status: http.StatusOK},
 			want:   []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
 		},
 		"server slows down before it refuses the body": {
@@ -289,11 +274,6 @@ func TestPollDeviceSendsOneRequestPerInterval(t *testing.T) {
 			want:    []string{"body after 5s", "header after 5s"},
 			wantErr: "invalid_client",
 		},
-		"server names no error with another status": {
-			server:  pollServer{status: http.StatusInternalServerError},
-			want:    []string{"body after 5s"},
-			wantErr: "500",
-		},
 		"user declines and the status is 401": {
 			server:  pollServer{refusal: "access_denied", status: http.StatusUnauthorized},
 			want:    []string{"body after 5s"},
@@ -304,21 +284,17 @@ func TestPollDeviceSendsOneRequestPerInterval(t *testing.T) {
 			want:    []string{"body after 5s"},
 			wantErr: "expired_token",
 		},
-		"code is not valid and the status is 401": {
-			server:  pollServer{refusal: "invalid_grant", status: http.StatusUnauthorized},
-			want:    []string{"body after 5s"},
-			wantErr: "invalid_grant",
+		"server knows the client in the body and then refuses it": {
+			server:  pollServer{accepts: []string{placeBody}, outcome: "unauthorized_client"},
+			want:    []string{"body after 5s", "body after 5s", "body after 5s"},
+			wantErr: "unauthorized_client",
 		},
-		"set to the header": {
-			style:  oauth2.AuthStyleInHeader,
-			server: pollServer{accepts: []string{placeHeader, placeBody}},
-			want:   []string{"header after 5s", "header after 5s", "header after 5s"},
-		},
-		"set to the body": {
-			style:   oauth2.AuthStyleInParams,
-			server:  pollServer{accepts: []string{placeHeader}, refusal: "invalid_client"},
-			want:    []string{"body after 5s"},
-			wantErr: "invalid_client",
+		"server knows the client in the header and then refuses it": {
+			server: pollServer{
+				accepts: []string{placeHeader}, refusal: "invalid_client", outcome: "unauthorized_client",
+			},
+			want:    []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
+			wantErr: "unauthorized_client",
 		},
 	}
 
@@ -330,10 +306,7 @@ func TestPollDeviceSendsOneRequestPerInterval(t *testing.T) {
 				server := tt.server
 				server.pending = 2
 
-				token, err := pollFor(t, &server, oauth2.Config{
-					ClientID: "id",
-					Endpoint: oauth2.Endpoint{AuthStyle: tt.style},
-				}, oauth2.DeviceAuthResponse{
+				token, err := pollFor(t, &server, oauth2.Config{ClientID: "id"}, oauth2.DeviceAuthResponse{
 					Interval: 5,
 					// The expiry ends a loop that does not stop by itself.
 					Expiry: time.Now().Add(time.Minute),

@@ -493,8 +493,7 @@ func baseConfig() oauth2.Config {
 		RedirectURL: configuredRedirect,
 		Scopes:      []string{"repo"},
 		Endpoint: oauth2.Endpoint{
-			AuthURL:   "https://example.com/login/oauth/authorize",
-			AuthStyle: oauth2.AuthStyleInParams,
+			AuthURL: "https://example.com/login/oauth/authorize",
 		},
 	}
 }

@@ -12,8 +12,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"golang.org/x/oauth2"
 )
 
 // metadataServer serves body at the well-known path for host.
@@ -302,7 +300,6 @@ func TestFromMetadataUsesPublishedEndpoints(t *testing.T) {
 	assert.Equal(t, "https://git.example.com/custom/token", client.Endpoint.TokenURL)
 	assert.Equal(t, "https://git.example.com/custom/device", client.Endpoint.DeviceAuthURL)
 	assert.True(t, client.PKCE)
-	assert.Equal(t, oauth2.AuthStyleAutoDetect, client.Endpoint.AuthStyle)
 }
 
 // TestFromMetadataRejectsEndpointsOnAnotherHost covers the mix-up attack, for

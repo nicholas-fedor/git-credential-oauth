@@ -89,7 +89,7 @@ func TestExchangeCodeRefusesACleartextRedirect(t *testing.T) {
 
 	_, err := exchangeCode(t.Context(), oauth2.Config{
 		ClientID: "id",
-		Endpoint: oauth2.Endpoint{TokenURL: server.URL, AuthStyle: oauth2.AuthStyleInParams},
+		Endpoint: oauth2.Endpoint{TokenURL: server.URL},
 	}, client, "code", "verifier")
 
 	require.ErrorContains(t, err, "redirect refused")

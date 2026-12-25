@@ -354,21 +354,19 @@ func parseGitURL(gitURL string) (*url.URL, error) {
 //
 // PKCE is always enabled. The client secret is always empty: this program
 // carries no application secret, so one can only arrive from the operator's
-// Git config. The family decides the scopes, the token sign-in style, and the
-// client ID where its servers register an application themselves.
+// Git config. The family decides the scopes, and the client ID where its servers
+// register an application themselves.
 //
 // Parameters:
 //   - host: Git host, including a port when present.
 //   - kind: forge family.
-//   - endpoint: OAuth endpoints. The token sign-in style is replaced. An empty
-//     device URL means the host has no device grant.
+//   - endpoint: OAuth endpoints. An empty device URL means the host has no device
+//     grant.
 //
 // Returns:
 //   - Client: filled client with PKCE enabled and no secret.
 func newClient(host string, kind Kind, endpoint oauth2.Endpoint) Client {
 	profile := kind.profile()
-
-	endpoint.AuthStyle = profile.authStyle
 
 	return Client{
 		Host:         host,

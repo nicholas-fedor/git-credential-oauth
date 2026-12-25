@@ -61,10 +61,6 @@ type kindProfile struct {
 	// scopes are the access Git needs, in the family's own scope names.
 	scopes []string
 
-	// authStyle is how a client identifies itself to the token endpoint. The zero
-	// value tries both ways.
-	authStyle oauth2.AuthStyle
-
 	// setup selects the registration guidance for the family.
 	setup setupHint
 
@@ -185,7 +181,6 @@ var kindProfiles = [kindCount]kindProfile{
 			token:     pathOAuthAccessToken,
 			device:    "",
 		},
-		authStyle: oauth2.AuthStyleInParams,
 	},
 	KindBitbucket: {
 		username: usernameTokenAuth,
@@ -302,9 +297,6 @@ func (k Kind) profile() kindProfile {
 }
 
 // endpointAt returns the endpoints of a server.
-//
-// The token sign-in style is left at its zero value, because it does not depend
-// on the server.
 //
 // Parameters:
 //   - root: absolute Git remote root. A trailing slash is ignored.

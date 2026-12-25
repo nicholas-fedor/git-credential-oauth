@@ -380,66 +380,47 @@ func TestResolveMarksAConfiguredDeviceHost(t *testing.T) {
 	}
 }
 
-// TestResolveLimitsForgeRulesToItsTokenEndpoint checks the forge's rules about the
-// client secret and the client ID apply only at the forge's own token endpoint.
+// TestResolveLimitsTheSecretRuleToTheForgesTokenEndpoint checks the forge's rule
+// about the client secret applies only at the forge's own token endpoint.
 //
 // Without a realm, a GitLab server at a github. host is taken for GitHub
 // Enterprise. It works without a secret once its own endpoints are set.
-func TestResolveLimitsForgeRulesToItsTokenEndpoint(t *testing.T) {
+func TestResolveLimitsTheSecretRuleToTheForgesTokenEndpoint(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
 		host     string
 		tokenURL string
-		style    oauth2.AuthStyle
 		want     bool
 	}{
 		"same path": {
 			host:     "github.com",
 			tokenURL: "/login/oauth/access_token",
-			style:    oauth2.AuthStyleAutoDetect,
 			want:     true,
 		},
 		"same endpoint in full": {
 			host:     "github.com",
 			tokenURL: "https://GitHub.com:443/login/oauth/access_token",
-			style:    oauth2.AuthStyleAutoDetect,
 			want:     true,
 		},
 		"another path": {
 			host:     "github.example.invalid",
 			tokenURL: "/oauth/token",
-			style:    oauth2.AuthStyleAutoDetect,
 			want:     false,
 		},
 		"another server": {
 			host:     "github.com",
 			tokenURL: "https://sso.example.com/login/oauth/access_token",
-			style:    oauth2.AuthStyleAutoDetect,
 			want:     false,
 		},
 		"another query": {
 			host:     "github.com",
 			tokenURL: "/login/oauth/access_token?auth=header",
-			style:    oauth2.AuthStyleAutoDetect,
 			want:     false,
 		},
 		"same path only once decoded": {
 			host:     "github.com",
 			tokenURL: "/login%2Foauth/access_token",
-			style:    oauth2.AuthStyleAutoDetect,
-			want:     false,
-		},
-		"own endpoint keeps the style": {
-			host:     "gitea.com",
-			tokenURL: "/login/oauth/access_token",
-			style:    oauth2.AuthStyleInParams,
-			want:     false,
-		},
-		"another path clears the style": {
-			host:     "gitea.com",
-			tokenURL: "/sso/token",
-			style:    oauth2.AuthStyleAutoDetect,
 			want:     false,
 		},
 	}
@@ -458,7 +439,6 @@ func TestResolveLimitsForgeRulesToItsTokenEndpoint(t *testing.T) {
 			})
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got.Input.SecretRequired)
-			assert.Equal(t, tt.style, got.Config.Endpoint.AuthStyle)
 		})
 	}
 }

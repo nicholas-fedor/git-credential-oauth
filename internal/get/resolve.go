@@ -189,12 +189,10 @@ func resolveClient(
 
 	client = overridden.Client
 
-	// The forge's rules cover its own token endpoint. A host that is only named
-	// like the forge can have another one, which may need no secret or may take the
-	// client ID only in a header.
+	// The forge's rule covers its own token endpoint. A host that is only named
+	// like the forge can have another one, which may need no secret.
 	if !sameEndpoint(client.Endpoint.TokenURL, forgeTokenURL) {
 		client.SecretRequired = false
-		client.Endpoint.AuthStyle = oauth2.AuthStyleAutoDetect
 	}
 
 	return client, overridden.RedirectURL, nil
@@ -672,8 +670,6 @@ func joinKeys(keys []string) string {
 }
 
 // oauthConfig copies client fields into an oauth2 config.
-//
-// Endpoint is assigned whole so AuthStyle is preserved.
 //
 // Parameters:
 //   - client: source client.
