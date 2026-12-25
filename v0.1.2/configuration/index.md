@@ -127,7 +127,7 @@ git-credential-oauth configure --storage osxkeychain
 | `store` | Plaintext file |
 | `none` | No storage helper at all |
 
-Full detail, including the failure modes each backend has, is under [Storage](/configuration/storage/).
+Full detail, including the failure modes each backend has, is under [Storage](/v0.1.2/configuration/storage/).
 
 ## Per-host keys
 
@@ -137,7 +137,7 @@ Eight keys configure the OAuth client itself. They are all read with `git config
 git config --global credential.https://gitlab.example.com.oauthClientId <client id>
 ```
 
-See [Configuration keys](/configuration/keys/) for all eight and their interaction.
+See [Configuration keys](/v0.1.2/configuration/keys/) for all eight and their interaction.
 
 ## Things worth knowing
 
@@ -151,7 +151,7 @@ See [Configuration keys](/configuration/keys/) for all eight and their interacti
 
 ## Next
 
-- [Storage](/configuration/storage/) — what each backend does and when it fails.
-- [Configuration keys](/configuration/keys/) — the eight OAuth keys.
-- [How it works](/how-it-works/) — the protocol and what this helper returns.
+- [Storage](/v0.1.2/configuration/storage/) — what each backend does and when it fails.
+- [Configuration keys](/v0.1.2/configuration/keys/) — the eight OAuth keys.
+- [How it works](/v0.1.2/how-it-works/) — the protocol and what this helper returns.
 

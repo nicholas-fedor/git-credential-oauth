@@ -16,7 +16,7 @@ The most specific matching URL wins, so a host-scoped value overrides an unscope
 
 The helper refuses an unscoped `oauthAuthURL`, `oauthTokenURL`, or `oauthDeviceAuthURL` that names a server other than the remote. A path such as `/oauth/token` needs no scope, because it stays on the remote.
 
-The helper uses an unscoped `oauthClientId` or `oauthClientSecret` only on a [known hostname](/forges/#how-a-host-is-classified), such as `github.com`, and ignores it on every other host. A remote cannot change where a known host signs you in.
+The helper uses an unscoped `oauthClientId` or `oauthClientSecret` only on a [known hostname](/latest/forges/#how-a-host-is-classified), such as `github.com`, and ignores it on every other host. A remote cannot change where a known host signs you in.
 
 Set these with `--global`. Git also reads `credential.*` keys from a repository's own config, but a key there applies only in that repository.
 
@@ -30,7 +30,7 @@ The OAuth application's client identifier.
 git config --global credential.https://github.com.oauthClientId <client id>
 ```
 
-**Every forge except Gitea and Forgejo needs this.** This helper ships no OAuth application, so the client ID always comes from one you registered yourself. [Forges](/forges/) has the steps for each.
+**Every forge except Gitea and Forgejo needs this.** This helper ships no OAuth application, so the client ID always comes from one you registered yourself. [Forges](/latest/forges/) has the steps for each.
 
 Gitea and Forgejo hosts need no configuration at all, because those servers register an application for this helper themselves.
 
@@ -80,7 +80,7 @@ Defaults per family:
 
 **Do not give Gitea or Forgejo GitLab's scope names.** `read_repository` and `write_repository` are GitLab's. With `--verbose`, this helper warns when a Gitea or Forgejo host is configured with GitLab-shaped scopes.
 
-**A Gitea or Forgejo sign-in keeps the access you first approved.** A sign-in approved without scopes can use your whole account, and refreshing its token does not narrow it. To limit it to repositories, [revoke the approval](/troubleshooting/#authorization-error-server_error), [clear the stored token](/troubleshooting/#start-over), and sign in again. Older servers can ignore the scopes and give full access anyway.
+**A Gitea or Forgejo sign-in keeps the access you first approved.** A sign-in approved without scopes can use your whole account, and refreshing its token does not narrow it. To limit it to repositories, [revoke the approval](/latest/troubleshooting/#authorization-error-server_error), [clear the stored token](/latest/troubleshooting/#start-over), and sign in again. Older servers can ignore the scopes and give full access anyway.
 
 ## `oauthAuthURL`
 
@@ -124,7 +124,7 @@ A host with no device endpoint cannot use `--device` and says so rather than fal
 
 A value that names a server lets that server send you to a sign-in page on another host. Both `https://sso.example.com/device/code` and `//sso.example.com/device/code` name one. **Use either form only for a server you trust.** Some providers need it. Google's endpoint is on `oauth2.googleapis.com` and its page is on `www.google.com`.
 
-A path such as `/device/code` names no server, so the limits on the page's host and the code still apply. [Security](/security/#sign-in-protections) describes them.
+A path such as `/device/code` names no server, so the limits on the page's host and the code still apply. [Security](/latest/security/#sign-in-protections) describes them.
 
 ## `oauthRedirectURL`
 
@@ -168,10 +168,10 @@ git config --global credential.https://github.com.oauthExpiryMargin -30s
 | An unrecognized host | `oauthClientId`, `oauthAuthURL`, `oauthTokenURL`, and usually `oauthScopes` |
 | Headless, using the device grant | `oauthClientId` only |
 
-A worked example for a self-hosted instance is under [Forges](/forges/).
+A worked example for a self-hosted instance is under [Forges](/latest/forges/).
 
 ## Next
 
-- [Forges](/forges/) — how to register an application on each forge, and how unrecognized hosts are classified.
-- [Troubleshooting](/troubleshooting/) — reading the message a request fails with.
+- [Forges](/latest/forges/) — how to register an application on each forge, and how unrecognized hosts are classified.
+- [Troubleshooting](/latest/troubleshooting/) — reading the message a request fails with.
 

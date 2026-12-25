@@ -37,7 +37,7 @@ git config --global --includes --get-all credential.helper
 ```
 
 - **It prints nothing.** No helper is set, so run `git-credential-oauth configure`.
-- **It prints helpers.** `configure` replaces the list and does not keep a copy. Run it only if you no longer need those helpers. To keep them, [add this helper by hand](/configuration/#registering) instead.
+- **It prints helpers.** `configure` replaces the list and does not keep a copy. Run it only if you no longer need those helpers. To keep them, [add this helper by hand](/latest/configuration/#registering) instead.
 - **It prints an error.** You may still have helpers that Git cannot show. Fix the error and check again before you run `configure`.
 
 ### Environment variables
@@ -198,6 +198,6 @@ Binaries are built with `CGO_ENABLED=0` and `-trimpath`, so they carry no cgo de
 
 ## Next
 
-- [Getting started](/getting-started/) to register the helper and authenticate.
-- [Security](/security/) for how releases are signed and how to report a vulnerability.
+- [Getting started](/latest/getting-started/) to register the helper and authenticate.
+- [Security](/latest/security/) for how releases are signed and how to report a vulnerability.
 

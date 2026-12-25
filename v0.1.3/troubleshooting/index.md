@@ -42,7 +42,7 @@ When you report a problem, include `git --version`, `git-credential-oauth versio
 
 ### `Register an OAuth application at …` or `Set Git config key …`
 
-The host has no OAuth application configured, and the helper exited with status 2 before contacting the forge. The message names the registration page and the exact keys for that host. [Forges](/forges/) has the steps.
+The host has no OAuth application configured, and the helper exited with status 2 before contacting the forge. The message names the registration page and the exact keys for that host. [Forges](/v0.1.3/forges/) has the steps.
 
 If you already set the keys, check that Git sees them for that URL:
 
@@ -99,7 +99,7 @@ The browser returned to the helper with a different sign-in than the one it star
 ### The forge shows an error instead of a consent page
 
 - **The redirect URI is wrong or not registered.** Register exactly `http://127.0.0.1`, with no port or path. Forges accept any port on a loopback address.
-- **The client ID is not recognized.** Check for a typo, and that the application is on the same host as the remote. On a Gitea or Forgejo instance whose administrator removed the default applications, the message is `Client ID not registered`; register your own as [Forges](/forges/#gitea-and-forgejo) describes.
+- **The client ID is not recognized.** Check for a typo, and that the application is on the same host as the remote. On a Gitea or Forgejo instance whose administrator removed the default applications, the message is `Client ID not registered`; register your own as [Forges](/v0.1.3/forges/#gitea-and-forgejo) describes.
 
 ### The consent page works, but the request still fails
 
@@ -114,7 +114,7 @@ The token is not being stored, or not being found.
 
 - **The storage helper is missing or after `oauth`.** Check step 1. `oauth` must be last.
 - **libsecret has no keyring.** Secret Service needs a desktop session. Over SSH, in containers, and in CI, it stores nothing. Use `--storage cache`.
-- **The token expires and is not refreshed.** `store` keeps no refresh token, and Git older than the versions in [What each helper keeps](/configuration/storage/#what-each-helper-keeps) drops it. Each expiry then needs a new sign-in.
+- **The token expires and is not refreshed.** `store` keeps no refresh token, and Git older than the versions in [What each helper keeps](/v0.1.3/configuration/storage/#what-each-helper-keeps) drops it. Each expiry then needs a new sign-in.
 - **The configuration is `--storage none`.** That stores nothing by design.
 
 ## The token is refused
@@ -135,7 +135,7 @@ Git stores one token per host and username. To use another account, erase the st
 printf 'protocol=https\nhost=github.com\n\n' | git credential reject
 ```
 
-To keep two accounts on one host, put the username in the remote URL. See [Things worth knowing](/configuration/#things-worth-knowing).
+To keep two accounts on one host, put the username in the remote URL. See [Things worth knowing](/v0.1.3/configuration/#things-worth-knowing).
 
 ## Start over
 

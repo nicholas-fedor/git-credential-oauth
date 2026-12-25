@@ -19,9 +19,9 @@ A personal access token is a long-lived secret you create by hand, paste into a 
 
 | Requirement | Detail |
 | --- | --- |
-| Git | 2.41 or later; 2.45 or later recommended. See [Git versions](/how-it-works/#git-versions). |
-| A storage helper | `libsecret`, `osxkeychain`, `wincred`, or `cache`. See [Storage](/configuration/storage/). |
-| An OAuth application on each forge | You register your own; Gitea and Forgejo need none. See [Forges](/forges/). |
+| Git | 2.41 or later; 2.45 or later recommended. See [Git versions](/latest/how-it-works/#git-versions). |
+| A storage helper | `libsecret`, `osxkeychain`, `wincred`, or `cache`. See [Storage](/latest/configuration/storage/). |
+| An OAuth application on each forge | You register your own; Gitea and Forgejo need none. See [Forges](/latest/forges/). |
 | A browser, or the device grant | GitHub and GitLab support the device grant for machines without a browser. |
 
 ## Quick start
@@ -39,18 +39,18 @@ git config --global credential.https://github.com.oauthClientId <client id>
 git config --global credential.https://github.com.oauthClientSecret <client secret>
 ```
 
-[Getting started](/getting-started/) walks through every step.
+[Getting started](/latest/getting-started/) walks through every step.
 
 ## Documentation
 
-- **[Getting started](/getting-started/)**: install, configure, register an application, and make the first authenticated request.
-- **[Installation](/installation/)**: every install method, release verification, updating, and removal.
-- **[Configuration](/configuration/)**: the helper chain, [storage helpers](/configuration/storage/), and [configuration keys](/configuration/keys/).
-- **[Forges](/forges/)**: registering an OAuth application on each forge, and how hosts are classified.
-- **[CLI reference](/cli-reference/)**: every command and flag.
-- **[How it works](/how-it-works/)**: the credential protocol, grant selection, and Git version support.
-- **[Troubleshooting](/troubleshooting/)**: diagnosing a request that does not return a credential.
-- **[Security](/security/)**: what this program holds, what it sends where, and how to report a vulnerability.
+- **[Getting started](/latest/getting-started/)**: install, configure, register an application, and make the first authenticated request.
+- **[Installation](/latest/installation/)**: every install method, release verification, updating, and removal.
+- **[Configuration](/latest/configuration/)**: the helper chain, [storage helpers](/latest/configuration/storage/), and [configuration keys](/latest/configuration/keys/).
+- **[Forges](/latest/forges/)**: registering an OAuth application on each forge, and how hosts are classified.
+- **[CLI reference](/latest/cli-reference/)**: every command and flag.
+- **[How it works](/latest/how-it-works/)**: the credential protocol, grant selection, and Git version support.
+- **[Troubleshooting](/latest/troubleshooting/)**: diagnosing a request that does not return a credential.
+- **[Security](/latest/security/)**: what this program holds, what it sends where, and how to report a vulnerability.
 
 ## License
 

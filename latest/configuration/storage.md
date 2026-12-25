@@ -135,10 +135,10 @@ Then confirm the store is being used. With a working storage helper, this reques
 printf 'protocol=https\nhost=github.com\n\n' | git credential fill
 ```
 
-If it opens a browser instead, no storage helper returned anything. See [Troubleshooting](/troubleshooting/#every-command-opens-a-browser).
+If it opens a browser instead, no storage helper returned anything. See [Troubleshooting](/latest/troubleshooting/#every-command-opens-a-browser).
 
 ## Next
 
-- [Configuration keys](/configuration/keys/) — configuring the OAuth client rather than its storage.
-- [Troubleshooting](/troubleshooting/) — when the store is not being consulted.
+- [Configuration keys](/latest/configuration/keys/) — configuring the OAuth client rather than its storage.
+- [Troubleshooting](/latest/troubleshooting/) — when the store is not being consulted.
 

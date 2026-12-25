@@ -186,6 +186,6 @@ Binaries are built with `CGO_ENABLED=0` and `-trimpath`, so they carry no cgo de
 
 ## Next
 
-- [Getting started](/getting-started/) to register the helper and authenticate.
-- [Security](/security/) for how releases are signed and how to report a vulnerability.
+- [Getting started](/v0.1.3/getting-started/) to register the helper and authenticate.
+- [Security](/v0.1.3/security/) for how releases are signed and how to report a vulnerability.
 

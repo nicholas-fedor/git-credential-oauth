@@ -4,7 +4,7 @@
 
 Nothing that outlives a request. It writes no files, keeps no cache, and runs no background process. Each `get` reads the request and the Git configuration, obtains a token, writes it to standard output for Git, and exits.
 
-Where the token goes next is your storage helper's decision. A keyring encrypts it; `cache` keeps it in memory; `store` writes it to a plaintext file. See [Storage](/configuration/storage/).
+Where the token goes next is your storage helper's decision. A keyring encrypts it; `cache` keeps it in memory; `store` writes it to a plaintext file. See [Storage](/latest/configuration/storage/).
 
 `--verbose` diagnostics go to standard error and never include a token, refresh token, or client secret.
 
@@ -24,7 +24,7 @@ This program ships no OAuth application, and no client ID or secret except for G
 - **HTTPS remotes only.** Git sends the credential over the connection the remote uses, so a request for a remote with any other protocol is refused.
 - **Encrypted endpoints.** Every authorization, token, and device endpoint must use `https`, including one you configure. A redirect from an endpoint is followed only to an `https` address on the same host, so a redirect cannot send a code or client secret to another server.
 - **Endpoint keys need a host.** An endpoint key that names a server other than the remote is used only when it is scoped to a host. Otherwise any remote could receive a token for that server.
-- **Client keys need a host.** An unscoped client ID or secret is used only on a [known hostname](/forges/#how-a-host-is-classified). Any other remote could use it to receive a token from the forge that issued it.
+- **Client keys need a host.** An unscoped client ID or secret is used only on a [known hostname](/latest/forges/#how-a-host-is-classified). Any other remote could use it to receive a token from the forge that issued it.
 - **Published metadata is checked.** When a self-hosted server publishes its endpoints, the document is used only if it arrived over HTTPS and its issuer and every endpoint are on the host Git asked about. A document that names an endpoint twice is rejected.
 - **Issuer.** When the forge names itself in the redirect, as [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) describes, a name on a different host than the sign-in page is rejected.
 - **Device sign-in page.** With `--device`, the forge's sign-in page must use `https` and be on the host that issued the code. The code may hold only letters, digits, and hyphens. Otherwise the request fails before the code is shown. Setting `oauthDeviceAuthURL` to a URL that names a server lifts the host and code limits for that server.
@@ -39,7 +39,7 @@ In both cases, check the page's host before you approve or enter a code. It shou
 
 ## Releases
 
-Each release publishes `checksums.txt`, a Sigstore signature bundle for it made in this repository's GitHub Actions, and SBOMs. The install script always verifies the checksum, verifies the signature when `cosign` is installed, and requires the signature before installing a native package as root. [Installation](/installation/#release-verification) shows how to verify a download by hand.
+Each release publishes `checksums.txt`, a Sigstore signature bundle for it made in this repository's GitHub Actions, and SBOMs. The install script always verifies the checksum, verifies the signature when `cosign` is installed, and requires the signature before installing a native package as root. [Installation](/latest/installation/#release-verification) shows how to verify a download by hand.
 
 ## Reporting a vulnerability
 

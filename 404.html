@@ -54,16 +54,21 @@
         });
       }
 
+      if (segment === "latest") {
+        showVersion("latest");
+        return;
+      }
+
       fetch("/versions.json")
         .then(function (response) {
           return response.json();
         })
         .then(function (versions) {
           var version = versions.find(function (entry) {
-            return entry.version === segment || (entry.aliases || []).indexOf(segment) !== -1;
+            return entry.version === segment || entry.aliases.includes(segment);
           });
           if (version) {
-            showVersion(segment === "latest" ? "latest" : version.title);
+            showVersion(version.title);
             return;
           }
           return findInLatest();

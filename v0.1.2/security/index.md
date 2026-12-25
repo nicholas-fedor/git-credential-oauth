@@ -4,7 +4,7 @@
 
 Nothing that outlives a request. It writes no files, keeps no cache, and runs no background process. Each `get` reads the request and the Git configuration, obtains a token, writes it to standard output for Git, and exits.
 
-Where the token goes next is your storage helper's decision. A keyring encrypts it; `cache` keeps it in memory; `store` writes it to a plaintext file. See [Storage](/configuration/storage/).
+Where the token goes next is your storage helper's decision. A keyring encrypts it; `cache` keeps it in memory; `store` writes it to a plaintext file. See [Storage](/v0.1.2/configuration/storage/).
 
 `--verbose` diagnostics go to standard error and never include a token, refresh token, or client secret.
 
@@ -29,7 +29,7 @@ Use HTTPS remotes. The helper answers the host Git asks about, and Git sends the
 
 ## Releases
 
-Each release publishes `checksums.txt`, a Sigstore signature bundle for it made in this repository's GitHub Actions, and SBOMs. The install script always verifies the checksum, verifies the signature when `cosign` is installed, and requires the signature before installing a native package as root. [Installation](/installation/#release-verification) shows how to verify a download by hand.
+Each release publishes `checksums.txt`, a Sigstore signature bundle for it made in this repository's GitHub Actions, and SBOMs. The install script always verifies the checksum, verifies the signature when `cosign` is installed, and requires the signature before installing a native package as root. [Installation](/v0.1.2/installation/#release-verification) shows how to verify a download by hand.
 
 ## Reporting a vulnerability
 

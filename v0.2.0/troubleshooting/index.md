@@ -42,7 +42,7 @@ When you report a problem, include `git --version`, `git-credential-oauth versio
 
 ### `Register an OAuth application at …` or `Set Git config key …`
 
-The host has no OAuth application configured, and the helper exited with status 2 before contacting the forge. The message names the registration page and the exact keys for that host. [Forges](/forges/) has the steps.
+The host has no OAuth application configured, and the helper exited with status 2 before contacting the forge. The message names the registration page and the exact keys for that host. [Forges](/v0.2.0/forges/) has the steps.
 
 If you already set the keys, check that Git sees them for that URL:
 
@@ -52,11 +52,11 @@ git config --get-urlmatch credential.oauthClientId https://github.com
 
 No output means the key's URL does not match the remote. Keys are matched by scheme and host, and `https://gist.github.com` does not inherit from `https://github.com`.
 
-If the message ends with `Ignored, because a key with no host scope applies to every remote`, the keys listed there are set without a host. Set the keys named before it instead, which include the host. [Configuration keys](/configuration/keys/) explains why.
+If the message ends with `Ignored, because a key with no host scope applies to every remote`, the keys listed there are set without a host. Set the keys named before it instead, which include the host. [Configuration keys](/v0.2.0/configuration/keys/) explains why.
 
 ### `Signing in with a browser needs the application's client secret`
 
-The forge refuses a browser sign-in without the client secret, so the helper exited with status 2 before opening one. Set the key the message names. [Forges](/forges/) shows where to find the secret.
+The forge refuses a browser sign-in without the client secret, so the helper exited with status 2 before opening one. Set the key the message names. [Forges](/v0.2.0/forges/) shows where to find the secret.
 
 On GitHub and GitHub Enterprise Server, `--device` signs in without a secret. Tick **Enable Device Flow** in the application's settings first, or the forge answers `device_flow_disabled`.
 
@@ -114,11 +114,11 @@ The browser shows this when it reaches the helper with a different sign-in than 
 
 ### `issuer mismatch`
 
-The sign-in was answered by a different server than the one the helper opened. The message names both. Do not retry until you know why the first server sent you to the second. If your forge does sign in through another host, set `oauthAuthURL` and `oauthTokenURL` to that host as [Configuration keys](/configuration/keys/) describes.
+The sign-in was answered by a different server than the one the helper opened. The message names both. Do not retry until you know why the first server sent you to the second. If your forge does sign in through another host, set `oauthAuthURL` and `oauthTokenURL` to that host as [Configuration keys](/v0.2.0/configuration/keys/) describes.
 
 ### `oauth endpoint key has no host scope`
 
-The keys in the message name a server but apply to every remote. [Configuration keys](/configuration/keys/) explains the risk. For each key, list every place that sets it. Run this at the top of the repository, because its own config can set the key too. The first command is there because `git config` reads `GIT_CONFIG`, and this helper does not:
+The keys in the message name a server but apply to every remote. [Configuration keys](/v0.2.0/configuration/keys/) explains the risk. For each key, list every place that sets it. Run this at the top of the repository, because its own config can set the key too. The first command is there because `git config` reads `GIT_CONFIG`, and this helper does not:
 
 ```bash
 unset GIT_CONFIG
@@ -141,13 +141,13 @@ Use only a host that you trust with a token for that server.
 
 ### `redirect refused`
 
-An endpoint sent the helper to an `http` address or to another host, or redirected it too many times. The message gives the reason. If your forge moved its endpoints to another host, set the endpoint keys to that host as [Configuration keys](/configuration/keys/) describes.
+An endpoint sent the helper to an `http` address or to another host, or redirected it too many times. The message gives the reason. If your forge moved its endpoints to another host, set the endpoint keys to that host as [Configuration keys](/v0.2.0/configuration/keys/) describes.
 
 ### `untrusted device sign-in`
 
 The server's answer to `--device` could send you to a different server, so the helper stopped before it showed a code. The message gives the reason:
 
-- **The sign-in page is on another host.** A hostile server does this to receive a token for your account on that host. Do not retry until you know why the server named it. If your forge does keep its sign-in page on another host, set `oauthDeviceAuthURL` to the full URL of its device endpoint as [Configuration keys](/configuration/keys/#oauthdeviceauthurl) describes.
+- **The sign-in page is on another host.** A hostile server does this to receive a token for your account on that host. Do not retry until you know why the server named it. If your forge does keep its sign-in page on another host, set `oauthDeviceAuthURL` to the full URL of its device endpoint as [Configuration keys](/v0.2.0/configuration/keys/#oauthdeviceauthurl) describes.
 - **The sign-in page is not a plain https URL.** The address is missing or uses `http`. It could also contain a user name, or a character a URL cannot hold, such as a space. The forge has to correct it.
 - **The code may hold only letters, digits, and hyphens.** A code with other text could name another address. If your forge does issue such codes, setting `oauthDeviceAuthURL` to a full URL allows them.
 
@@ -168,7 +168,7 @@ For any other reason, revoking the approval does not help. The cause is on the s
 ### The forge shows an error instead of a consent page
 
 - **The redirect URI is wrong or not registered.** Register exactly `http://127.0.0.1`, with no port or path. Forges accept any port on a loopback address.
-- **The client ID is not recognized.** Check for a typo, and that the application is on the same host as the remote. On a Gitea or Forgejo instance whose administrator removed the default applications, the message is `Client ID not registered`; register your own as [Forges](/forges/#gitea-and-forgejo) describes.
+- **The client ID is not recognized.** Check for a typo, and that the application is on the same host as the remote. On a Gitea or Forgejo instance whose administrator removed the default applications, the message is `Client ID not registered`; register your own as [Forges](/v0.2.0/forges/#gitea-and-forgejo) describes.
 
 ### The consent page works, but the request still fails
 
@@ -181,7 +181,7 @@ The exchange of the authorization code for a token failed, and the error names t
 - **GitHub, Bitbucket, Google Source:** the client secret is missing or wrong. Set `oauthClientSecret` for that host. If it is already set, generate a new secret and set that one.
 - **GitLab, Gitea, Forgejo:** the application was registered as confidential, so the forge expects a secret. Clear **Confidential** on the application, or set `oauthClientSecret`.
 
-A client ID or secret set without a host is used only on a [known hostname](/forges/#how-a-host-is-classified). On any other host, the error names each key that was ignored.
+A client ID or secret set without a host is used only on a [known hostname](/v0.2.0/forges/#how-a-host-is-classified). On any other host, the error names each key that was ignored.
 
 ## Every command opens a browser
 
@@ -189,7 +189,7 @@ The token is not being stored, or not being found.
 
 - **The storage helper is missing or after `oauth`.** Check step 1. `oauth` must be last.
 - **libsecret has no keyring.** Secret Service needs a desktop session. Over SSH, in containers, and in CI, it stores nothing. Use `--storage cache`.
-- **The token expires and is not refreshed.** `store` keeps no refresh token, and Git older than the versions in [What each helper keeps](/configuration/storage/#what-each-helper-keeps) drops it. Each expiry then needs a new sign-in.
+- **The token expires and is not refreshed.** `store` keeps no refresh token, and Git older than the versions in [What each helper keeps](/v0.2.0/configuration/storage/#what-each-helper-keeps) drops it. Each expiry then needs a new sign-in.
 - **The configuration is `--storage none`.** That stores nothing by design.
 
 ## The token is refused
@@ -210,7 +210,7 @@ Git stores one token per host and username. To use another account, erase the st
 printf 'protocol=https\nhost=github.com\n\n' | git credential reject
 ```
 
-To keep two accounts on one host, put the username in the remote URL. See [Things worth knowing](/configuration/#things-worth-knowing).
+To keep two accounts on one host, put the username in the remote URL. See [Things worth knowing](/v0.2.0/configuration/#things-worth-knowing).
 
 ## Start over
 

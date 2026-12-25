@@ -1,6 +1,6 @@
 # Getting started
 
-This takes about five minutes, plus about a minute for each forge you register an application on. GitHub is the example throughout; [Forges](/forges/) has the steps for every other forge.
+This takes about five minutes, plus about a minute for each forge you register an application on. GitHub is the example throughout; [Forges](/v0.1.1/forges/) has the steps for every other forge.
 
 ## 1. Install
 
@@ -8,7 +8,7 @@ This takes about five minutes, plus about a minute for each forge you register a
 curl -sSfL https://raw.githubusercontent.com/nicholas-fedor/git-credential-oauth/main/scripts/install.sh | sh
 ```
 
-On Linux the script installs a native package when it can use `sudo`, and otherwise extracts the release archive to `$HOME/go/bin`. On macOS it always extracts the archive. It does not support Windows; see [Installation](/installation/) for that and for every other method.
+On Linux the script installs a native package when it can use `sudo`, and otherwise extracts the release archive to `$HOME/go/bin`. On macOS it always extracts the archive. It does not support Windows; see [Installation](/v0.1.1/installation/) for that and for every other method.
 
 Confirm the program is on your `PATH`:
 
@@ -35,8 +35,8 @@ Your `~/.gitconfig` now contains:
 ```
 
 - The empty value resets any helper list inherited from the system configuration.
-- The storage helper comes next: `libsecret` on Linux, `osxkeychain` on macOS, `wincred` on Windows. Choose another with `--storage`; see [Storage](/configuration/storage/).
-- `oauth` comes last, so it runs only when the storage helper had nothing. [Configuration](/configuration/) explains why the order matters.
+- The storage helper comes next: `libsecret` on Linux, `osxkeychain` on macOS, `wincred` on Windows. Choose another with `--storage`; see [Storage](/v0.1.1/configuration/storage/).
+- `oauth` comes last, so it runs only when the storage helper had nothing. [Configuration](/v0.1.1/configuration/) explains why the order matters.
 
 On Linux, check that the storage helper is installed, because `libsecret` is not part of every Git package:
 
@@ -109,7 +109,7 @@ This removes the helper lines `configure` wrote, and nothing else. Tokens alread
 
 ## Next
 
-- [Forges](/forges/) to register an application on another forge.
-- [Troubleshooting](/troubleshooting/) if a request does not return a credential.
-- [Configuration keys](/configuration/keys/) for every setting.
+- [Forges](/v0.1.1/forges/) to register an application on another forge.
+- [Troubleshooting](/v0.1.1/troubleshooting/) if a request does not return a credential.
+- [Configuration keys](/v0.1.1/configuration/keys/) for every setting.
 

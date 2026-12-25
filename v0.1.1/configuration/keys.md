@@ -24,7 +24,7 @@ The OAuth application's client identifier.
 git config --global credential.https://github.com.oauthClientId <client id>
 ```
 
-**Every forge except Gitea and Forgejo needs this.** This helper ships no OAuth application, so the client ID always comes from one you registered yourself. [Forges](/forges/) has the steps for each.
+**Every forge except Gitea and Forgejo needs this.** This helper ships no OAuth application, so the client ID always comes from one you registered yourself. [Forges](/v0.1.1/forges/) has the steps for each.
 
 Gitea and Forgejo hosts need no configuration at all, because those servers register an application for this helper themselves.
 
@@ -157,10 +157,10 @@ git config --global credential.https://github.com.oauthExpiryMargin -30s
 | An unrecognized host | `oauthClientId`, `oauthAuthURL`, `oauthTokenURL`, and usually `oauthScopes` |
 | Headless, using the device grant | `oauthClientId` only |
 
-A worked example for a self-hosted instance is under [Forges](/forges/).
+A worked example for a self-hosted instance is under [Forges](/v0.1.1/forges/).
 
 ## Next
 
-- [Forges](/forges/) — how to register an application on each forge, and how unrecognized hosts are classified.
-- [Troubleshooting](/troubleshooting/) — reading the message a request fails with.
+- [Forges](/v0.1.1/forges/) — how to register an application on each forge, and how unrecognized hosts are classified.
+- [Troubleshooting](/v0.1.1/troubleshooting/) — reading the message a request fails with.
 

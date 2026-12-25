@@ -21,7 +21,7 @@ It takes about a minute per forge, and you do it once.
 Two things hold everywhere:
 
 - **The redirect URI is `http://127.0.0.1`.** No port, no path, no trailing slash. The helper binds a free port for each request, and forges accept any port on a loopback address.
-- **Keys are set per host.** `credential.https://github.com.oauthClientId` applies to `github.com` and nothing else. See [Configuration keys](/configuration/keys/).
+- **Keys are set per host.** `credential.https://github.com.oauthClientId` applies to `github.com` and nothing else. See [Configuration keys](/v0.1.0/configuration/keys/).
 
 If you make a request before registering, the error says where to register and names the exact keys for that host:
 
@@ -181,6 +181,6 @@ A host without it says so rather than falling back to a browser.
 
 ## Next
 
-- [Configuration keys](/configuration/keys/) — every key named on this page.
-- [Getting started](/getting-started/) — the first authenticated request, end to end.
+- [Configuration keys](/v0.1.0/configuration/keys/) — every key named on this page.
+- [Getting started](/v0.1.0/getting-started/) — the first authenticated request, end to end.
 
