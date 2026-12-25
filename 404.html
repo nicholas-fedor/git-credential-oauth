@@ -59,7 +59,8 @@
         return;
       }
 
-      fetch("/versions.json")
+      // A cached list can lack a new version, so it is checked with the host first.
+      fetch("/versions.json", { cache: "no-cache" })
         .then(function (response) {
           return response.json();
         })
