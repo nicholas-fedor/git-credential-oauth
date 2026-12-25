@@ -135,32 +135,52 @@ func TestHandlerSendsThePageFirst(t *testing.T) {
 
 // TestHandlerKeepsOnlyTheFirstRedirect checks a second request cannot replace it.
 //
-// The channel holds one value. A later request, such as a browser retry, must
-// not block the server or overwrite the first redirect the grant is waiting
-// for.
+// A later request, such as a browser retry, gets a page and nothing else, even
+// after the grant took the first redirect.
 func TestHandlerKeepsOnlyTheFirstRedirect(t *testing.T) {
 	t.Parallel()
 
 	queries := make(chan url.Values, 1)
 	handler := newCallbackHandler(queries, "s", "v1")
 
-	for _, code := range []string{"first", "second", "third"} {
+	send := func(code string) {
 		recorder := httptest.NewRecorder()
 		handler(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?state=s&code="+code, nil))
 		assert.Equal(t, http.StatusOK, recorder.Code)
 	}
 
+	send("first")
 	assert.Equal(t, "first", (<-queries).Get("code"))
+
+	send("second")
 	assert.Empty(t, queries)
 }
 
-// TestSendQueryNeverBlocks checks a full channel drops the value.
-func TestSendQueryNeverBlocks(t *testing.T) {
+// TestHandlerReportsTheRedirectThatCameFirst checks a redirect that is answered
+// while the page of an earlier one is still being sent does not replace it.
+func TestHandlerReportsTheRedirectThatCameFirst(t *testing.T) {
 	t.Parallel()
 
-	queries := make(chan url.Values)
+	queries := make(chan url.Values, 1)
+	handler := newCallbackHandler(queries, "s", "v1")
 
-	assert.NotPanics(t, func() { sendQuery(queries, url.Values{}) })
+	earlier := &flushRecorder{
+		ResponseRecorder: httptest.NewRecorder(),
+		onFlush: func() {
+			later := httptest.NewRecorder()
+			handler(later, httptest.NewRequestWithContext(
+				t.Context(), http.MethodGet, "/?error=access_denied&state=s", nil,
+			))
+
+			assert.Equal(t, http.StatusOK, later.Code)
+			assert.Empty(t, queries)
+		},
+	}
+
+	handler(earlier, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?code=c&state=s", nil))
+
+	require.Len(t, queries, 1)
+	assert.Equal(t, "c", (<-queries).Get("code"))
 }
 
 // TestHandlerToleratesAFailedWrite covers a browser that hung up.

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 )
 
 const (
@@ -26,11 +27,14 @@ const (
 // the right state is the redirect. Any other request gets a 404 and changes
 // nothing.
 //
-// The redirect is reported after the browser has the page, because the caller
-// can stop the server as soon as it has the query.
+// The first redirect is the only one reported. It is chosen before its page is
+// sent, so a later one with a faster connection cannot take its place. It is
+// reported after the page is sent, because the caller can stop the server as
+// soon as it has the query.
 //
 // Parameters:
-//   - queries: buffered channel that receives the query of the first redirect.
+//   - queries: channel that receives the query of the first redirect. It needs
+//     one free slot, so the handler never blocks.
 //   - state: state of the sign-in. It must not be empty.
 //   - version: application version written into the page.
 //
@@ -41,6 +45,8 @@ func newCallbackHandler(
 	state string,
 	version string,
 ) http.HandlerFunc {
+	var claimed atomic.Bool
+
 	return func(resp http.ResponseWriter, req *http.Request) {
 		query := req.URL.Query()
 
@@ -50,29 +56,18 @@ func newCallbackHandler(
 			return
 		}
 
+		first := claimed.CompareAndSwap(false, true)
+
 		message := messageAnswered
 		if query.Get("error") != "" {
 			message = messageFailed
 		}
 
 		writePage(resp, http.StatusOK, renderPage(message, version))
-		sendQuery(queries, query)
-	}
-}
 
-// sendQuery records a callback query without blocking the handler.
-//
-// The send uses a select with a default case. A full buffer means a callback
-// is already waiting, so this request is dropped instead of stalling.
-//
-// Parameters:
-//   - queries: one-slot channel owned by the server.
-//   - query: parsed query from the current request.
-func sendQuery(queries chan<- url.Values, query url.Values) {
-	select {
-	case queries <- query:
-	default:
-		// The one-slot buffer already holds a callback.
+		if first {
+			queries <- query
+		}
 	}
 }
 

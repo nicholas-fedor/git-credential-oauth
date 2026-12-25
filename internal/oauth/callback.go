@@ -23,8 +23,9 @@ type Callback interface {
 	// Wait blocks until the authorization redirect arrives or ctx ends.
 	//
 	// The callback passes over every request without the state given to
-	// [CallbackFactory.Start], so the query belongs to this sign-in. It also
-	// handles duplicate requests.
+	// [CallbackFactory.Start], so the query belongs to this sign-in. Only the
+	// first request with that state counts.
+	//
 	// A Wait error, including context cancellation, is returned to the caller.
 	//
 	// Parameters:

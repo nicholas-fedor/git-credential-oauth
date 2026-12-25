@@ -120,10 +120,6 @@ func (srv *Server) RedirectURL() string {
 //
 // The redirect is the first request that carries the state of the sign-in.
 //
-// The receive is a select, not a bare receive. On cancel, Wait returns
-// a wrapped ctx.Err. Close is observed on a done channel rather than a closed
-// query channel, so this call does not panic if it races the handler.
-//
 // Parameters:
 //   - ctx: canceled to stop waiting.
 //
