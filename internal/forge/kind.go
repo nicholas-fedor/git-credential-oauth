@@ -173,6 +173,9 @@ var kindProfiles = [kindCount]kindProfile{
 			token:     pathGitLabToken,
 			device:    pathGitLabDevice,
 		},
+		// Detecting the style sends each device poll twice. GitLab answers the
+		// second with slow_down, which makes every later wait 5 seconds longer.
+		authStyle: oauth2.AuthStyleInParams,
 	},
 	KindGitea: {
 		clientID: universalGiteaClientID,

@@ -77,6 +77,10 @@ func FuzzParseMetadata(f *testing.F) {
 		`"authorization_endpoint":"http://git.example.com/a",`+
 		`"token_endpoint":"https://git.example.com/t"}`, "git.example.com")
 	f.Add(`{"issuer":"https://git.example.com@evil.example.com"}`, "git.example.com")
+	f.Add(`{"issuer":"https://git.example.com:8443/gitlab",`+
+		`"authorization_endpoint":"https://git.example.com:8443/gitlab/oauth/authorize",`+
+		`"token_endpoint":"https://git.example.com:8443/gitlab/oauth/token",`+
+		`"grant_types_supported":["authorization_code","device_code"]}`, "git.example.com:8443")
 	f.Add("\xff", "git.example.com")
 	f.Add(`{}`, "")
 

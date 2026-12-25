@@ -172,8 +172,11 @@ func Derive(kind Kind, gitURL string) (Client, error) {
 // elsewhere needs the operator to name them in Git config.
 //
 // A document that names no authorization or token endpoint is not usable, so
-// the caller keeps whatever it derived instead. The device grant is offered only
-// when the document names a device endpoint.
+// the caller keeps whatever it derived instead.
+//
+// A document can list the device grant without naming its endpoint, as GitLab's
+// does. The family's usual device path then applies, under the same root as the
+// authorization endpoint.
 //
 // Parameters:
 //   - kind: forge family.
@@ -188,6 +191,15 @@ func Derive(kind Kind, gitURL string) (Client, error) {
 func FromMetadata(kind Kind, host string, meta Metadata) (Client, bool, error) {
 	if meta.AuthorizationEndpoint == "" || meta.TokenEndpoint == "" {
 		return Client{}, false, nil
+	}
+
+	paths := kind.profile().paths
+
+	// The issuer is not used as the root, because GitLab can name an http issuer
+	// beside https endpoints when a proxy handles TLS.
+	root, usual := strings.CutSuffix(meta.AuthorizationEndpoint, paths.authorize)
+	if usual && meta.DeviceAuthorizationEndpoint == "" && meta.supportsDeviceGrant() {
+		meta.DeviceAuthorizationEndpoint = paths.endpointAt(root).DeviceAuthURL
 	}
 
 	endpoint, err := publishedEndpoint(host, meta)

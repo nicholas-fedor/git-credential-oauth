@@ -208,26 +208,102 @@ func TestNewClientShipsNoSecret(t *testing.T) {
 	assert.Equal(t, scopeReadRepository, KindGitLab.profile().scopes[0], "the scope slice is copied")
 }
 
-// TestFromMetadataReportsDeviceSupportFromTheDocument covers the device
-// endpoint.
-func TestFromMetadataReportsDeviceSupportFromTheDocument(t *testing.T) {
+// TestFromMetadataFindsTheDeviceEndpoint checks when the family's usual device
+// endpoint fills in for one the document does not name.
+func TestFromMetadataFindsTheDeviceEndpoint(t *testing.T) {
 	t.Parallel()
 
-	meta := Metadata{
-		Issuer:                "https://git.example.com",
-		AuthorizationEndpoint: "https://git.example.com/authorize",
-		TokenEndpoint:         "https://git.example.com/token",
+	const (
+		authorize = "https://git.example.com/oauth/authorize"
+		usual     = "https://git.example.com/oauth/authorize_device"
+	)
+
+	tests := map[string]struct {
+		issuer    string
+		authorize string
+		device    string
+		want      string
+		grants    []string
+		kind      Kind
+	}{
+		"GitLab's name for the grant": {
+			kind:      KindGitLab,
+			authorize: authorize,
+			grants:    []string{"authorization_code", "client_credentials", "device_code", "refresh_token"},
+			want:      usual,
+		},
+		"standard name for the grant": {
+			kind:      KindGitLab,
+			authorize: authorize,
+			grants:    []string{"urn:ietf:params:oauth:grant-type:device_code"},
+			want:      usual,
+		},
+		"server on a port and under a path": {
+			kind:      KindGitLab,
+			authorize: "https://git.example.com:443/gitlab/oauth/authorize",
+			grants:    []string{"device_code"},
+			want:      "https://git.example.com:443/gitlab/oauth/authorize_device",
+		},
+		"http issuer beside https endpoints": {
+			kind:      KindGitLab,
+			issuer:    "http://git.example.com",
+			authorize: authorize,
+			grants:    []string{"device_code"},
+			want:      usual,
+		},
+		"unusual authorization path": {
+			kind:      KindGitLab,
+			authorize: "https://git.example.com/custom/authorize",
+			grants:    []string{"device_code"},
+			want:      "",
+		},
+		"published endpoint": {
+			kind:      KindGitLab,
+			authorize: authorize,
+			device:    "https://git.example.com/custom/device",
+			grants:    []string{"device_code"},
+			want:      "https://git.example.com/custom/device",
+		},
+		"grant not listed": {
+			kind:      KindGitLab,
+			authorize: authorize,
+			grants:    []string{"authorization_code", "refresh_token"},
+			want:      "",
+		},
+		"no list of grants": {
+			kind:      KindGitLab,
+			authorize: authorize,
+			grants:    nil,
+			want:      "",
+		},
+		"family without the grant": {
+			kind:      KindGitea,
+			authorize: authorize,
+			grants:    []string{"device_code"},
+			want:      "",
+		},
+		"unrecognized family": {
+			kind:      KindUnknown,
+			authorize: authorize,
+			grants:    []string{"device_code"},
+			want:      "",
+		},
 	}
 
-	client, found, err := FromMetadata(KindGitea, "git.example.com", meta)
-	require.NoError(t, err)
-	require.True(t, found)
-	assert.Empty(t, client.Endpoint.DeviceAuthURL)
-	assert.Equal(t, oauth2.AuthStyleInParams, client.Endpoint.AuthStyle)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	meta.DeviceAuthorizationEndpoint = "https://git.example.com/device"
-
-	client, _, err = FromMetadata(KindGitea, "git.example.com", meta)
-	require.NoError(t, err)
-	assert.Equal(t, meta.DeviceAuthorizationEndpoint, client.Endpoint.DeviceAuthURL)
+			client, found, err := FromMetadata(tt.kind, "git.example.com", Metadata{
+				Issuer:                      tt.issuer,
+				AuthorizationEndpoint:       tt.authorize,
+				TokenEndpoint:               "https://git.example.com/oauth/token",
+				DeviceAuthorizationEndpoint: tt.device,
+				GrantTypesSupported:         tt.grants,
+			})
+			require.NoError(t, err)
+			require.True(t, found)
+			assert.Equal(t, tt.want, client.Endpoint.DeviceAuthURL)
+		})
+	}
 }
