@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep sign-ins on the requested host and https by @nicholas-fedor in [#106](https://github.com/nicholas-fedor/git-credential-oauth/pull/106)
 - Fix golangci-lint configuration check by @nicholas-fedor in [#108](https://github.com/nicholas-fedor/git-credential-oauth/pull/108)
 
+### Tests
+
+- Check that Windows passes the whole sign-in URL by @nicholas-fedor in [#135](https://github.com/nicholas-fedor/git-credential-oauth/pull/135)
+
 ## [0.1.3] - 2026-12-22
 
 ### Chores
