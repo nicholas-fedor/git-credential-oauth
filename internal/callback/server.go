@@ -55,12 +55,18 @@ var errServerClosed = errors.New("callback server closed")
 //
 // Parameters:
 //   - listener: bound loopback listener.
-//   - redirectURL: uRL reported to the OAuth provider.
-//   - version: application version written into the success page.
+//   - redirectURL: URL reported to the OAuth provider.
+//   - state: state of the sign-in, which the redirect must carry.
+//   - version: application version written into the pages.
 //
 // Returns:
 //   - *Server: running callback server.
-func newServer(listener net.Listener, redirectURL, version string) *Server {
+func newServer(
+	listener net.Listener,
+	redirectURL string,
+	state string,
+	version string,
+) *Server {
 	httpServer := new(http.Server)
 
 	httpServer.ReadHeaderTimeout = readHeaderTimeout
@@ -75,7 +81,7 @@ func newServer(listener net.Listener, redirectURL, version string) *Server {
 	server.httpServer = httpServer
 	server.queries = make(chan url.Values, 1)
 	server.done = make(chan struct{})
-	httpServer.Handler = newCallbackHandler(server.queries, version)
+	httpServer.Handler = newCallbackHandler(server.queries, state, version)
 
 	server.acceptDone.Go(server.serve)
 
@@ -83,6 +89,9 @@ func newServer(listener net.Listener, redirectURL, version string) *Server {
 }
 
 // Close stops the listener and unblocks Wait.
+//
+// Requests that are still open are cut off. The redirect that Wait returned is
+// not one of them, because its page is already sent.
 //
 // The first call closes a done channel and shuts down the HTTP server. Later
 // calls return the same error. The query channel is left open.
@@ -107,8 +116,9 @@ func (srv *Server) RedirectURL() string {
 	return srv.redirectURL
 }
 
-// Wait blocks until the first callback query arrives, ctx is done, or Close
-// runs.
+// Wait blocks until the redirect arrives, ctx is done, or Close runs.
+//
+// The redirect is the first request that carries the state of the sign-in.
 //
 // The receive is a select, not a bare receive. On cancel, Wait returns
 // a wrapped ctx.Err. Close is observed on a done channel rather than a closed
@@ -118,7 +128,7 @@ func (srv *Server) RedirectURL() string {
 //   - ctx: canceled to stop waiting.
 //
 // Returns:
-//   - [url.Values]: the first callback query.
+//   - [url.Values]: the query of the redirect.
 //   - error: wrapped ctx.Err when ctx is canceled, or a closed-server error
 //     when Close runs first.
 func (srv *Server) Wait(ctx context.Context) (url.Values, error) {

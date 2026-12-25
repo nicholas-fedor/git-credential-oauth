@@ -101,8 +101,8 @@ func (a *ConfigAcquirer) refresh(
 //
 // Returns:
 //   - Token: access token from the code exchange.
-//   - error: missing client secret, browser, or callback, state or issuer
-//     mismatch, or exchange failure.
+//   - error: missing client secret, browser, or callback, issuer mismatch, or
+//     exchange failure.
 func (a *ConfigAcquirer) acquireCode(
 	ctx context.Context,
 	cfg oauth2.Config,
@@ -127,7 +127,7 @@ func (a *ConfigAcquirer) acquireCode(
 
 	verifier := oauth2.GenerateVerifier()
 
-	callback, err := startCodeCallback(ctx, a.Callback, cfg.RedirectURL)
+	callback, err := startCodeCallback(ctx, a.Callback, cfg.RedirectURL, state)
 	if err != nil {
 		return Token{}, err
 	}
@@ -145,7 +145,7 @@ func (a *ConfigAcquirer) acquireCode(
 		return Token{}, errors.Join(err, closeCallback(callback))
 	}
 
-	code, err := waitCodeQuery(ctx, callback, state, resolved.Endpoint.AuthURL)
+	code, err := waitCodeQuery(ctx, callback, resolved.Endpoint.AuthURL)
 	if err != nil {
 		return Token{}, errors.Join(err, closeCallback(callback))
 	}
@@ -163,6 +163,7 @@ func (a *ConfigAcquirer) acquireCode(
 //   - ctx: cancellation and deadline.
 //   - factory: callback listener factory.
 //   - redirectURL: configured redirect URI.
+//   - state: CSRF state that the redirect must carry.
 //
 // Returns:
 //   - Callback: listening callback.
@@ -173,8 +174,9 @@ func startCodeCallback(
 	ctx context.Context,
 	factory CallbackFactory,
 	redirectURL string,
+	state string,
 ) (Callback, error) {
-	callback, err := factory.Start(ctx, redirectURL)
+	callback, err := factory.Start(ctx, redirectURL, state)
 	if err != nil {
 		return nil, fmt.Errorf("start callback: %w", err)
 	}
@@ -231,32 +233,25 @@ func openCodeBrowser(
 	return resolved, nil
 }
 
-// waitCodeQuery waits for the redirect and checks state, issuer, error, and
-// code.
+// waitCodeQuery waits for the redirect and checks issuer, error, and code.
 //
 // Parameters:
 //   - ctx: cancellation and deadline.
 //   - callback: listener waiting for the redirect.
-//   - state: expected CSRF state.
 //   - authURL: authorization endpoint the user was sent to.
 //
 // Returns:
 //   - string: authorization code.
-//   - error: wait failure, state mismatch, issuer mismatch, missing code, or an
+//   - error: wait failure, issuer mismatch, missing code, or an
 //     *AuthorizationError when the server refused the sign-in.
 func waitCodeQuery(
 	ctx context.Context,
 	callback Callback,
-	state string,
 	authURL string,
 ) (string, error) {
 	query, err := callback.Wait(ctx)
 	if err != nil {
 		return "", fmt.Errorf("wait for callback: %w", err)
-	}
-
-	if query.Get("state") != state {
-		return "", ErrStateMismatch
 	}
 
 	err = checkIssuer(query["iss"], authURL)

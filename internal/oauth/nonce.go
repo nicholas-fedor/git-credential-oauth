@@ -35,9 +35,5 @@ func newState(nonce Nonce) (string, error) {
 		return "", fmt.Errorf("generate state: %w", err)
 	}
 
-	if state == "" {
-		return "", errEmptyState
-	}
-
 	return state, nil
 }

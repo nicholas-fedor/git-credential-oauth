@@ -51,8 +51,8 @@ func (_m *MockCallbackFactory) EXPECT() *MockCallbackFactory_Expecter {
 }
 
 // Start provides a mock function for the type MockCallbackFactory
-func (_mock *MockCallbackFactory) Start(ctx context.Context, redirectURL string) (oauth.Callback, error) {
-	ret := _mock.Called(ctx, redirectURL)
+func (_mock *MockCallbackFactory) Start(ctx context.Context, redirectURL string, state string) (oauth.Callback, error) {
+	ret := _mock.Called(ctx, redirectURL, state)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Start")
@@ -60,18 +60,18 @@ func (_mock *MockCallbackFactory) Start(ctx context.Context, redirectURL string)
 
 	var r0 oauth.Callback
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (oauth.Callback, error)); ok {
-		return returnFunc(ctx, redirectURL)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (oauth.Callback, error)); ok {
+		return returnFunc(ctx, redirectURL, state)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) oauth.Callback); ok {
-		r0 = returnFunc(ctx, redirectURL)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) oauth.Callback); ok {
+		r0 = returnFunc(ctx, redirectURL, state)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(oauth.Callback)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = returnFunc(ctx, redirectURL)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, redirectURL, state)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -86,11 +86,12 @@ type MockCallbackFactory_Start_Call struct {
 // Start is a helper method to define mock.On call
 //   - ctx context.Context
 //   - redirectURL string
-func (_e *MockCallbackFactory_Expecter) Start(ctx any, redirectURL any) *MockCallbackFactory_Start_Call {
-	return &MockCallbackFactory_Start_Call{Call: _e.mock.On("Start", ctx, redirectURL)}
+//   - state string
+func (_e *MockCallbackFactory_Expecter) Start(ctx any, redirectURL any, state any) *MockCallbackFactory_Start_Call {
+	return &MockCallbackFactory_Start_Call{Call: _e.mock.On("Start", ctx, redirectURL, state)}
 }
 
-func (_c *MockCallbackFactory_Start_Call) Run(run func(ctx context.Context, redirectURL string)) *MockCallbackFactory_Start_Call {
+func (_c *MockCallbackFactory_Start_Call) Run(run func(ctx context.Context, redirectURL string, state string)) *MockCallbackFactory_Start_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -100,9 +101,14 @@ func (_c *MockCallbackFactory_Start_Call) Run(run func(ctx context.Context, redi
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -113,7 +119,7 @@ func (_c *MockCallbackFactory_Start_Call) Return(callback oauth.Callback, err er
 	return _c
 }
 
-func (_c *MockCallbackFactory_Start_Call) RunAndReturn(run func(ctx context.Context, redirectURL string) (oauth.Callback, error)) *MockCallbackFactory_Start_Call {
+func (_c *MockCallbackFactory_Start_Call) RunAndReturn(run func(ctx context.Context, redirectURL string, state string) (oauth.Callback, error)) *MockCallbackFactory_Start_Call {
 	_c.Call.Return(run)
 	return _c
 }

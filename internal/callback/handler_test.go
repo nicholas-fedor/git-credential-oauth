@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -25,43 +26,131 @@ func (w *failingWriter) Write([]byte) (int, error) { return 0, errWriteFailed }
 
 var errWriteFailed = errors.New("write failed")
 
-// TestHandlerForwardsTheQueryAndAnswersWithThePage covers one redirect.
-func TestHandlerForwardsTheQueryAndAnswersWithThePage(t *testing.T) {
+// flushRecorder is a response recorder that runs a function on each flush.
+type flushRecorder struct {
+	*httptest.ResponseRecorder
+
+	onFlush func()
+}
+
+func (r *flushRecorder) Flush() {
+	r.onFlush()
+	r.ResponseRecorder.Flush()
+}
+
+// TestHandlerAnswersEachRequest covers what a request gets and what the caller
+// gets from it.
+func TestHandlerAnswersEachRequest(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		want       url.Values
+		target     string
+		message    string
+		wantStatus int
+	}{
+		"a code": {
+			target:     "/cb?code=c&state=s",
+			wantStatus: http.StatusOK,
+			message:    messageAnswered,
+			want:       url.Values{"code": {"c"}, "state": {"s"}},
+		},
+		"an error": {
+			target:     "/?error=access_denied&state=s",
+			wantStatus: http.StatusOK,
+			message:    messageFailed,
+			want:       url.Values{"error": {"access_denied"}, "state": {"s"}},
+		},
+		"no query": {
+			target:     "/favicon.ico",
+			wantStatus: http.StatusNotFound,
+			message:    messageUnknown,
+		},
+		"no state": {
+			target:     "/?code=c",
+			wantStatus: http.StatusNotFound,
+			message:    messageUnknown,
+		},
+		"another state": {
+			target:     "/?code=c&state=other",
+			wantStatus: http.StatusNotFound,
+			message:    messageUnknown,
+		},
+		"an error with another state": {
+			target:     "/?error=access_denied&state=other",
+			wantStatus: http.StatusNotFound,
+			message:    messageUnknown,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			queries := make(chan url.Values, 1)
+			recorder := httptest.NewRecorder()
+
+			newCallbackHandler(queries, "s", "v1")(
+				recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.target, nil),
+			)
+
+			assert.Equal(t, tt.wantStatus, recorder.Code)
+			assert.Equal(t, "text/html", recorder.Header().Get("Content-Type"))
+			assert.Equal(t, string(renderPage(tt.message, "v1")), recorder.Body.String())
+
+			if tt.want == nil {
+				assert.Empty(t, queries)
+
+				return
+			}
+
+			require.Len(t, queries, 1)
+			assert.Equal(t, tt.want, <-queries)
+		})
+	}
+}
+
+// TestHandlerSendsThePageFirst checks the caller learns of the redirect only
+// after the page is sent, because it can stop the server at that moment.
+func TestHandlerSendsThePageFirst(t *testing.T) {
 	t.Parallel()
 
 	queries := make(chan url.Values, 1)
-	handler := newCallbackHandler(queries, "v1")
+	recorder := &flushRecorder{
+		ResponseRecorder: httptest.NewRecorder(),
+		onFlush:          func() { assert.Empty(t, queries) },
+	}
 
-	recorder := httptest.NewRecorder()
-	handler(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/cb?code=c&state=s", nil))
+	newCallbackHandler(queries, "s", "v1")(
+		recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?state=s", nil),
+	)
 
-	assert.Equal(t, http.StatusOK, recorder.Code)
-	assert.Equal(t, "text/html", recorder.Header().Get("Content-Type"))
-	assert.Equal(t, string(successPage("v1")), recorder.Body.String())
-
-	got := <-queries
-	assert.Equal(t, "c", got.Get("code"))
-	assert.Equal(t, "s", got.Get("state"))
+	assert.True(t, recorder.Flushed)
+	assert.Equal(
+		t, strconv.Itoa(recorder.Body.Len()), recorder.Header().Get("Content-Length"),
+		"the browser knows where the page ends",
+	)
+	assert.Len(t, queries, 1)
 }
 
 // TestHandlerKeepsOnlyTheFirstRedirect checks a second request cannot replace it.
 //
-// The channel holds one value. A later request, such as a browser retry or
-// another local program, must not block the server or overwrite the first
-// redirect the grant is waiting for.
+// The channel holds one value. A later request, such as a browser retry, must
+// not block the server or overwrite the first redirect the grant is waiting
+// for.
 func TestHandlerKeepsOnlyTheFirstRedirect(t *testing.T) {
 	t.Parallel()
 
 	queries := make(chan url.Values, 1)
-	handler := newCallbackHandler(queries, "v1")
+	handler := newCallbackHandler(queries, "s", "v1")
 
-	for _, state := range []string{"first", "second", "third"} {
+	for _, code := range []string{"first", "second", "third"} {
 		recorder := httptest.NewRecorder()
-		handler(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?state="+state, nil))
+		handler(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?state=s&code="+code, nil))
 		assert.Equal(t, http.StatusOK, recorder.Code)
 	}
 
-	assert.Equal(t, "first", (<-queries).Get("state"))
+	assert.Equal(t, "first", (<-queries).Get("code"))
 	assert.Empty(t, queries)
 }
 
@@ -74,12 +163,16 @@ func TestSendQueryNeverBlocks(t *testing.T) {
 	assert.NotPanics(t, func() { sendQuery(queries, url.Values{}) })
 }
 
-// TestWritePageToleratesAFailedWrite covers a browser that hung up.
-func TestWritePageToleratesAFailedWrite(t *testing.T) {
+// TestHandlerToleratesAFailedWrite covers a browser that hung up.
+func TestHandlerToleratesAFailedWrite(t *testing.T) {
 	t.Parallel()
 
+	queries := make(chan url.Values, 1)
 	writer := &failingWriter{header: http.Header{}}
 
-	require.NotPanics(t, func() { writePage(writer, "v1") })
-	assert.Equal(t, "text/html", writer.header.Get("Content-Type"))
+	newCallbackHandler(queries, "s", "v1")(
+		writer, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?state=s", nil),
+	)
+
+	assert.Len(t, queries, 1, "the redirect still counts")
 }

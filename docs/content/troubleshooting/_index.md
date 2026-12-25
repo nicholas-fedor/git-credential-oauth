@@ -112,9 +112,9 @@ The storage helper is not installed, so nothing is ever stored and every operati
 git-credential-oauth configure --storage cache
 ```
 
-### `state mismatch`
+### `This is not the sign-in that Git is waiting for`
 
-The browser returned to the helper with a different sign-in than the one it started, usually from an old tab. Close the tab and run the command again.
+The browser shows this when it reaches the helper with a different sign-in than the one in progress, usually from an old tab. The helper keeps waiting. Close that tab and finish the sign-in in the tab that the helper opened. If you see this in that tab, press Ctrl-C in the terminal and run the command again.
 
 ### `issuer mismatch`
 

@@ -6,33 +6,57 @@ package callback
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 )
 
 const (
 	// headerContentType is the response header that carries the page type.
 	headerContentType = "Content-Type"
 
-	// contentTypeHTML is the media type of the success page.
+	// headerContentLength is the response header that carries the page size.
+	headerContentLength = "Content-Length"
+
+	// contentTypeHTML is the media type of every page.
 	contentTypeHTML = "text/html"
 )
 
 // newCallbackHandler returns the loopback request handler.
 //
-// Every request writes the success page. Only the first query is kept.
+// Any program or web page can send the server a request. Only a request with
+// the right state is the redirect. Any other request gets a 404 and changes
+// nothing.
+//
+// The redirect is reported after the browser has the page, because the caller
+// can stop the server as soon as it has the query.
 //
 // Parameters:
-//   - queries: buffered channel that receives the first callback query.
-//   - version: application version written into the success page.
+//   - queries: buffered channel that receives the query of the first redirect.
+//   - state: state of the sign-in. It must not be empty.
+//   - version: application version written into the page.
 //
 // Returns:
 //   - [http.HandlerFunc]: handler for the loopback listener.
 func newCallbackHandler(
 	queries chan<- url.Values,
+	state string,
 	version string,
 ) http.HandlerFunc {
 	return func(resp http.ResponseWriter, req *http.Request) {
-		sendQuery(queries, req.URL.Query())
-		writePage(resp, version)
+		query := req.URL.Query()
+
+		if query.Get("state") != state {
+			writePage(resp, http.StatusNotFound, renderPage(messageUnknown, version))
+
+			return
+		}
+
+		message := messageAnswered
+		if query.Get("error") != "" {
+			message = messageFailed
+		}
+
+		writePage(resp, http.StatusOK, renderPage(message, version))
+		sendQuery(queries, query)
 	}
 }
 
@@ -52,17 +76,28 @@ func sendQuery(queries chan<- url.Values, query url.Values) {
 	}
 }
 
-// writePage writes the HTML success page.
+// writePage sends an HTML page and returns once all of it is sent.
+//
+// The length is set because a response without one ends only after the handler
+// returns, and a server that stops before then cuts it off.
 //
 // A write error is ignored because the browser connection is already failing.
 //
 // Parameters:
-//   - resp: response writer for the callback request.
-//   - version: application version written into the page.
-func writePage(resp http.ResponseWriter, version string) {
+//   - resp: response writer for the request.
+//   - status: HTTP status code.
+//   - page: HTML document.
+func writePage(resp http.ResponseWriter, status int, page []byte) {
 	resp.Header().Set(headerContentType, contentTypeHTML)
+	resp.Header().Set(headerContentLength, strconv.Itoa(len(page)))
+	resp.WriteHeader(status)
 
-	_, err := resp.Write(successPage(version))
+	_, err := resp.Write(page)
+	if err != nil {
+		return
+	}
+
+	err = http.NewResponseController(resp).Flush()
 	if err != nil {
 		return
 	}
