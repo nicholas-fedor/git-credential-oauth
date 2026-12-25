@@ -4,6 +4,7 @@
 package forge
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -173,6 +174,9 @@ var kindProfiles = [kindCount]kindProfile{
 			token:     pathGitLabToken,
 			device:    pathGitLabDevice,
 		},
+		// Detecting the style sends each device poll twice. GitLab answers the
+		// second with slow_down, which makes every later wait 5 seconds longer.
+		authStyle: oauth2.AuthStyleInParams,
 	},
 	KindGitea: {
 		clientID: universalGiteaClientID,
@@ -325,4 +329,30 @@ func (p endpointPaths) endpointAt(root string) oauth2.Endpoint {
 	}
 
 	return endpoint
+}
+
+// rootOf returns the root address of the server that authURL belongs to.
+//
+// Only the host and path of authURL are used. A query or password in it is left
+// out, so neither reaches a message or a request.
+//
+// Parameters:
+//   - authURL: authorization endpoint.
+//
+// Returns:
+//   - string: https address without a trailing slash.
+//   - bool: false when the path of authURL does not end with the family's
+//     authorization path, or the family has none.
+func (p endpointPaths) rootOf(authURL string) (string, bool) {
+	parsed, err := url.Parse(authURL)
+	if err != nil || p.authorize == "" {
+		return "", false
+	}
+
+	root, usual := strings.CutSuffix(parsed.EscapedPath(), p.authorize)
+	if !usual {
+		return "", false
+	}
+
+	return schemeHTTPS + "://" + parsed.Host + root, true
 }

@@ -56,6 +56,7 @@ func TestDiscoverReadsAPublishedDocument(t *testing.T) {
 			"authorization_endpoint": %q,
 			"token_endpoint": %q,
 			"device_authorization_endpoint": %q,
+			"grant_types_supported": ["authorization_code", "device_code"],
 			"code_challenge_methods_supported": ["S256"]
 		}`,
 			issuer,
@@ -75,6 +76,7 @@ func TestDiscoverReadsAPublishedDocument(t *testing.T) {
 	assert.Equal(t, "https://"+host+"/oauth/authorize", meta.AuthorizationEndpoint)
 	assert.Equal(t, "https://"+host+"/oauth/token", meta.TokenEndpoint)
 	assert.Equal(t, "https://"+host+"/oauth/device", meta.DeviceAuthorizationEndpoint)
+	assert.True(t, meta.supportsDeviceGrant(), "device grant advertised")
 	assert.True(t, meta.SupportsPKCES256(), "S256 advertised")
 }
 
@@ -300,7 +302,7 @@ func TestFromMetadataUsesPublishedEndpoints(t *testing.T) {
 	assert.Equal(t, "https://git.example.com/custom/token", client.Endpoint.TokenURL)
 	assert.Equal(t, "https://git.example.com/custom/device", client.Endpoint.DeviceAuthURL)
 	assert.True(t, client.PKCE)
-	assert.Equal(t, oauth2.AuthStyleAutoDetect, client.Endpoint.AuthStyle)
+	assert.Equal(t, oauth2.AuthStyleInParams, client.Endpoint.AuthStyle)
 }
 
 // TestFromMetadataRejectsEndpointsOnAnotherHost covers the mix-up attack, for

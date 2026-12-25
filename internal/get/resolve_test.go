@@ -619,7 +619,22 @@ func TestApplyEndpointOverrides(t *testing.T) {
 	assert.Equal(t, "https://git.example.com/oauth/authorize", got.Endpoint.AuthURL, "relative to the remote")
 	assert.Equal(t, "https://sso.example.com/token", got.Endpoint.TokenURL, "absolute is kept")
 	assert.Empty(t, got.Endpoint.DeviceAuthURL, "an empty value clears the device endpoint")
-	assert.Equal(t, oauth2.AuthStyleInParams, got.Endpoint.AuthStyle)
+	assert.Equal(t, oauth2.AuthStyleAutoDetect, got.Endpoint.AuthStyle, "another server has its own rules")
+
+	moved, err := applyEndpointOverrides(base, gitURL, configOverrides{TokenURL: "/sso/t", TokenURLFound: true})
+	require.NoError(t, err)
+	assert.Equal(t, oauth2.AuthStyleAutoDetect, moved.Endpoint.AuthStyle, "another path has its own rules")
+
+	same, err := applyEndpointOverrides(base, gitURL, configOverrides{
+		AuthURL:            "https://sso.example.com/a",
+		AuthURLFound:       true,
+		TokenURL:           "/t",
+		TokenURLFound:      true,
+		DeviceAuthURL:      "https://sso.example.com/d",
+		DeviceAuthURLFound: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, oauth2.AuthStyleInParams, same.Endpoint.AuthStyle, "the forge's own token endpoint")
 
 	device, err := applyEndpointOverrides(forge.Client{}, gitURL, configOverrides{
 		DeviceAuthURL:      "https://sso.example.com/device",

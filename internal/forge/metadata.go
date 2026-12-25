@@ -35,6 +35,9 @@ type Metadata struct {
 	// DeviceAuthorizationEndpoint is where a device grant starts, when offered.
 	DeviceAuthorizationEndpoint string `json:"device_authorization_endpoint"`
 
+	// GrantTypesSupported lists the grants this server offers.
+	GrantTypesSupported []string `json:"grant_types_supported"`
+
 	// CodeChallengeMethodsSupported lists the PKCE methods this server accepts.
 	CodeChallengeMethodsSupported []string `json:"code_challenge_methods_supported"`
 }
@@ -59,6 +62,12 @@ const (
 
 	// maxRedirects is the most redirects one request follows.
 	maxRedirects = 10
+
+	// grantDevice is the name RFC 8628 section 4 gives the device grant.
+	grantDevice = "urn:ietf:params:oauth:grant-type:device_code"
+
+	// grantDeviceGitLab is the name GitLab lists for the device grant.
+	grantDeviceGitLab = "device_code"
 )
 
 var (
@@ -159,6 +168,16 @@ func (m Metadata) SupportsPKCES256() bool {
 	}
 
 	return slices.Contains(m.CodeChallengeMethodsSupported, "S256")
+}
+
+// supportsDeviceGrant reports whether the document lists the device grant.
+//
+// Returns:
+//   - bool: false for a document that lists no grants, because the default in
+//     RFC 8414 section 2 leaves the device grant out.
+func (m Metadata) supportsDeviceGrant() bool {
+	return slices.Contains(m.GrantTypesSupported, grantDevice) ||
+		slices.Contains(m.GrantTypesSupported, grantDeviceGitLab)
 }
 
 // issuerHostPath returns the metadata URL for a host.
