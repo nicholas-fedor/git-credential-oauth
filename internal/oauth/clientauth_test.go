@@ -57,17 +57,22 @@ func TestRequestToken(t *testing.T) {
 			want: []string{placeBody},
 		},
 		"client is not identified": {
-			body:   tokenAnswer{status: http.StatusUnauthorized, body: `{"error":"invalid_client"}`},
+			body:   tokenAnswer{status: http.StatusOK, body: `{"error":"invalid_client"}`},
 			header: granted,
 			want:   []string{placeBody, placeHeader},
 		},
 		"client is not authorized": {
-			body:   tokenAnswer{status: http.StatusBadRequest, body: `{"error":"unauthorized_client"}`},
+			body:   tokenAnswer{status: http.StatusOK, body: `{"error":"unauthorized_client"}`},
 			header: granted,
 			want:   []string{placeBody, placeHeader},
 		},
 		"client ID is missing": {
-			body:   tokenAnswer{status: http.StatusBadRequest, body: `{"error":"invalid_request"}`},
+			body:   tokenAnswer{status: http.StatusInternalServerError, body: `{"error":"invalid_request"}`},
+			header: granted,
+			want:   []string{placeBody, placeHeader},
+		},
+		"422 without a code refuses the client": {
+			body:   tokenAnswer{status: http.StatusUnprocessableEntity, body: `{"detail":"missing Authorization header"}`},
 			header: granted,
 			want:   []string{placeBody, placeHeader},
 		},
@@ -141,11 +146,23 @@ func TestRequestToken(t *testing.T) {
 			want:    []string{placeBody},
 			wantErr: `oauth2: "bad_verification_code"`,
 		},
-		"server fails": {
-			body:    tokenAnswer{status: http.StatusBadGateway, body: "bad gateway"},
+		"server limits the rate": {
+			body:    tokenAnswer{status: http.StatusTooManyRequests, body: "Retry later"},
 			header:  granted,
 			want:    []string{placeBody},
-			wantErr: "502 Bad Gateway",
+			wantErr: "429 Too Many Requests",
+		},
+		"server stops waiting for the request": {
+			body:    tokenAnswer{status: http.StatusRequestTimeout, body: "Request Timeout"},
+			header:  granted,
+			want:    []string{placeBody},
+			wantErr: "408 Request Timeout",
+		},
+		"server fails": {
+			body:    tokenAnswer{status: http.StatusInternalServerError, body: "internal error"},
+			header:  granted,
+			want:    []string{placeBody},
+			wantErr: "500 Internal Server Error",
 		},
 	}
 

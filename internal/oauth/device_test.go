@@ -257,6 +257,10 @@ func TestPollDeviceSendsOneRequestPerInterval(t *testing.T) {
 			server: pollServer{accepts: []string{placeHeader}, refusal: "invalid_client"},
 			want:   []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
 		},
+		"server takes only a header and refuses the body with a 200": {
+			server: pollServer{accepts: []string{placeHeader}, refusal: "invalid_client", status: http.StatusOK},
+			want:   []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
+		},
 		"server slows down before it refuses the body": {
 			server: pollServer{
 				accepts: []string{placeHeader}, refusal: "invalid_client", status: http.StatusUnauthorized, throttled: 1,

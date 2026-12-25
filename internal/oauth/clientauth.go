@@ -6,7 +6,6 @@ package oauth
 import (
 	"errors"
 	"net/http"
-	"slices"
 
 	"golang.org/x/oauth2"
 )
@@ -24,10 +23,21 @@ type clientAuth struct {
 	accepted bool
 }
 
-// Error codes from the token endpoint that name the grant as the problem.
+// Error codes from the token endpoint.
 //
 // See https://datatracker.ietf.org/doc/html/rfc6749#section-5.2.
 const (
+	// codeInvalidRequest means that a parameter is missing or not valid. Google
+	// sends it when it finds no client ID.
+	codeInvalidRequest = "invalid_request"
+
+	// codeInvalidClient means that the server could not identify the client.
+	codeInvalidClient = "invalid_client"
+
+	// codeUnauthorizedClient means that the client may not use the grant.
+	// Bitbucket also sends it when it finds no client ID and secret.
+	codeUnauthorizedClient = "unauthorized_client"
+
 	// codeInvalidGrant means that the code or refresh token is not valid.
 	codeInvalidGrant = "invalid_grant"
 
@@ -109,8 +119,9 @@ func (c *clientAuth) style() oauth2.AuthStyle {
 // refusesClient reports whether the token endpoint may have refused the client
 // itself.
 //
-// Servers use different error codes for this, or none, so a 400, 401 or 403 status
-// is enough. A code that names the grant as the problem wins over the status.
+// A standard error code decides at any status. Without one, a 4xx status counts
+// unless it is a 408 or 429, which are about timing. A 5xx does not count, because
+// the server may have used up the code or refresh token.
 //
 // Parameters:
 //   - err: error from a token request.
@@ -125,12 +136,14 @@ func refusesClient(err error) bool {
 	}
 
 	switch answer.ErrorCode {
+	case codeInvalidRequest, codeInvalidClient, codeUnauthorizedClient:
+		return true
 	case codeInvalidGrant, codeUnsupportedGrant, codeInvalidScope:
 		return false
 	default:
-		return slices.Contains(
-			[]int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
-			answer.Response.StatusCode,
-		)
+		status := answer.Response.StatusCode
+
+		return status >= http.StatusBadRequest && status < http.StatusInternalServerError &&
+			status != http.StatusRequestTimeout && status != http.StatusTooManyRequests
 	}
 }
