@@ -4,9 +4,13 @@
 package oauth
 
 import (
+	"cmp"
 	"context"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
+	"net/url"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -31,13 +35,16 @@ type countingPrompter struct {
 	calls int
 }
 
-// pollServer is an authorization server whose user approves after two polls.
+// pollServer is a token endpoint that records each poll.
 type pollServer struct {
 	// last is the time of the newest token request.
 	last time.Time
 
+	// form has the parameters of the newest token request.
+	form url.Values
+
 	// refusal is the error code for a poll without the client ID in an accepted
-	// place. When it is empty, the server answers with only a 401 status.
+	// place. An empty code stands for a server that sends none.
 	refusal string
 
 	// accepts are the places where the server looks for the client ID.
@@ -45,6 +52,12 @@ type pollServer struct {
 
 	// polls has the place and the wait of every token request.
 	polls []string
+
+	// status is the HTTP status of a refusal. Zero means 400.
+	status int
+
+	// throttled is the number of polls left that get slow_down.
+	throttled int
 
 	// pending is the number of polls left until the approval.
 	pending int
@@ -57,54 +70,61 @@ func (p *countingPrompter) PromptDevice(context.Context, string, string, string)
 	return p.err
 }
 
-// ServeHTTP issues a device code and answers polls for its token.
-//
-// A poll less than 5 seconds after the one before it gets slow_down.
+// ServeHTTP answers a poll.
 func (s *pollServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-
-	if r.URL.Path == "/device/code" {
-		s.last = time.Now()
-		_, _ = w.Write([]byte(`{"device_code":"d","user_code":"U",` +
-			`"verification_uri":"https://git.example.com/device","expires_in":900,"interval":5}`))
-
-		return
-	}
-
 	place := placeBody
 	if _, _, found := r.BasicAuth(); found {
 		place = placeHeader
 	}
 
+	_ = r.ParseForm()
+	s.form = r.PostForm
+
 	wait := time.Since(s.last)
 	s.last = time.Now()
 	s.polls = append(s.polls, place+" after "+wait.String())
 
-	accepted := slices.Contains(s.accepts, place)
+	status := http.StatusBadRequest
 
 	var code string
 
 	switch {
-	case !accepted && s.refusal == "":
-		w.WriteHeader(http.StatusUnauthorized)
+	case s.throttled > 0:
+		s.throttled--
 
-		return
-	case !accepted:
-		code = s.refusal
-	case wait < 5*time.Second:
 		code = "slow_down"
+	case !slices.Contains(s.accepts, place):
+		status = cmp.Or(s.status, status)
+		code = s.refusal
 	case s.pending > 0:
 		s.pending--
 
 		code = "authorization_pending"
 	default:
+		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"access_token":"access","token_type":"bearer"}`))
 
 		return
 	}
 
-	w.WriteHeader(http.StatusBadRequest)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
 	_, _ = w.Write([]byte(`{"error":"` + code + `"}`))
+}
+
+// pollFor polls server for a device code that was just issued.
+func pollFor(
+	t *testing.T,
+	server *pollServer,
+	cfg oauth2.Config,
+	auth oauth2.DeviceAuthResponse,
+) (Token, error) {
+	t.Helper()
+
+	server.last = time.Now()
+	cfg.Endpoint.TokenURL = "https://git.example.com/token"
+
+	return pollDevice(withDoer(t.Context(), httptest.NewTestServer(t, server).Client()), cfg, &auth)
 }
 
 // TestAcquireDeviceRefusesAnUnsupportedForge checks nothing is sent.
@@ -225,55 +245,78 @@ func TestAcquireDeviceRefusesARedirectToAnotherHost(t *testing.T) {
 	assert.Zero(t, prompter.calls)
 }
 
-// TestAcquireDevicePollsOncePerInterval checks when each poll is sent and where
-// it has the client ID.
-func TestAcquireDevicePollsOncePerInterval(t *testing.T) {
+// TestPollDeviceSendsOneRequestPerInterval checks when each poll is sent and
+// where it has the client ID.
+func TestPollDeviceSendsOneRequestPerInterval(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
 		wantErr string
-		refusal string
-		accepts []string
 		want    []string
+		server  pollServer
 		style   oauth2.AuthStyle
 	}{
 		"server takes both": {
-			accepts: []string{placeHeader, placeBody},
-			want:    []string{"body after 5s", "body after 5s", "body after 5s"},
+			server: pollServer{accepts: []string{placeHeader, placeBody}},
+			want:   []string{"body after 5s", "body after 5s", "body after 5s"},
 		},
 		"server takes only a header": {
-			accepts: []string{placeHeader},
-			refusal: "invalid_client",
-			want:    []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
+			server: pollServer{accepts: []string{placeHeader}, refusal: "invalid_client"},
+			want:   []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
 		},
 		"server takes only a header and names another error": {
-			accepts: []string{placeHeader},
-			refusal: "unauthorized_client",
-			want:    []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
+			server: pollServer{accepts: []string{placeHeader}, refusal: "unauthorized_client"},
+			want:   []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
 		},
 		"server takes only a header and names no error": {
-			accepts: []string{placeHeader},
-			want:    []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
+			server: pollServer{accepts: []string{placeHeader}, status: http.StatusUnauthorized},
+			want:   []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
+		},
+		"server takes only a header and names an error of its own": {
+			server: pollServer{accepts: []string{placeHeader}, refusal: "Unauthorized", status: http.StatusUnauthorized},
+			want:   []string{"body after 5s", "header after 5s", "header after 5s", "header after 5s"},
+		},
+		"server slows down before it refuses the body": {
+			server: pollServer{
+				accepts: []string{placeHeader}, refusal: "invalid_client", status: http.StatusUnauthorized, throttled: 1,
+			},
+			want: []string{
+				"body after 5s", "body after 10s", "header after 10s", "header after 10s", "header after 10s",
+			},
 		},
 		"server does not know the client": {
-			refusal: "invalid_client",
+			server:  pollServer{refusal: "invalid_client", status: http.StatusUnauthorized},
 			want:    []string{"body after 5s", "header after 5s"},
 			wantErr: "invalid_client",
 		},
-		"user declines": {
-			refusal: "access_denied",
+		"server names no error with another status": {
+			server:  pollServer{status: http.StatusInternalServerError},
+			want:    []string{"body after 5s"},
+			wantErr: "500",
+		},
+		"user declines and the status is 401": {
+			server:  pollServer{refusal: "access_denied", status: http.StatusUnauthorized},
 			want:    []string{"body after 5s"},
 			wantErr: "access_denied",
 		},
+		"code expires and the status is 401": {
+			server:  pollServer{refusal: "expired_token", status: http.StatusUnauthorized},
+			want:    []string{"body after 5s"},
+			wantErr: "expired_token",
+		},
+		"code is not valid and the status is 401": {
+			server:  pollServer{refusal: "invalid_grant", status: http.StatusUnauthorized},
+			want:    []string{"body after 5s"},
+			wantErr: "invalid_grant",
+		},
 		"set to the header": {
-			style:   oauth2.AuthStyleInHeader,
-			accepts: []string{placeHeader, placeBody},
-			want:    []string{"header after 5s", "header after 5s", "header after 5s"},
+			style:  oauth2.AuthStyleInHeader,
+			server: pollServer{accepts: []string{placeHeader, placeBody}},
+			want:   []string{"header after 5s", "header after 5s", "header after 5s"},
 		},
 		"set to the body": {
 			style:   oauth2.AuthStyleInParams,
-			accepts: []string{placeHeader},
-			refusal: "invalid_client",
+			server:  pollServer{accepts: []string{placeHeader}, refusal: "invalid_client"},
 			want:    []string{"body after 5s"},
 			wantErr: "invalid_client",
 		},
@@ -284,17 +327,18 @@ func TestAcquireDevicePollsOncePerInterval(t *testing.T) {
 			t.Parallel()
 
 			synctest.Test(t, func(t *testing.T) {
-				handler := &pollServer{accepts: tt.accepts, refusal: tt.refusal, pending: 2}
-				server := httptest.NewTestServer(t, handler)
-				acq := &ConfigAcquirer{Prompter: &countingPrompter{}, Doer: server.Client()}
-				cfg := oauth2.Config{ClientID: "id", Endpoint: oauth2.Endpoint{
-					DeviceAuthURL: "https://git.example.com/device/code",
-					TokenURL:      "https://git.example.com/token",
-					AuthStyle:     tt.style,
-				}}
+				server := tt.server
+				server.pending = 2
 
-				token, err := acq.acquireDevice(t.Context(), cfg, Input{})
-				assert.Equal(t, tt.want, handler.polls)
+				token, err := pollFor(t, &server, oauth2.Config{
+					ClientID: "id",
+					Endpoint: oauth2.Endpoint{AuthStyle: tt.style},
+				}, oauth2.DeviceAuthResponse{
+					Interval: 5,
+					// The expiry ends a loop that does not stop by itself.
+					Expiry: time.Now().Add(time.Minute),
+				})
+				assert.Equal(t, tt.want, server.polls)
 
 				if tt.wantErr != "" {
 					require.ErrorContains(t, err, tt.wantErr)
@@ -307,6 +351,98 @@ func TestAcquireDevicePollsOncePerInterval(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestPollDeviceSendsTheGrant checks the parameters of a poll.
+func TestPollDeviceSendsTheGrant(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		server := &pollServer{accepts: []string{placeBody}}
+
+		_, err := pollFor(t, server, oauth2.Config{
+			ClientID:     "id",
+			ClientSecret: "secret",
+			Scopes:       []string{"read", "write"},
+		}, oauth2.DeviceAuthResponse{DeviceCode: "code"})
+		require.NoError(t, err)
+
+		assert.Equal(t, url.Values{
+			"grant_type":    {"urn:ietf:params:oauth:grant-type:device_code"},
+			"device_code":   {"code"},
+			"client_id":     {"id"},
+			"client_secret": {"secret"},
+			"scope":         {"read write"},
+		}, server.form)
+	})
+}
+
+// TestPollDeviceOpensAConnectionPerPoll checks that no poll uses an idle
+// connection, which the server could close at that moment.
+func TestPollDeviceOpensAConnectionPerPoll(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var reused []bool
+
+		ctx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{
+			GotConn: func(info httptrace.GotConnInfo) { reused = append(reused, info.Reused) },
+		})
+		server := httptest.NewTestServer(t, &pollServer{accepts: []string{placeBody}, pending: 2})
+
+		_, err := pollDevice(withDoer(ctx, server.Client()), oauth2.Config{
+			Endpoint: oauth2.Endpoint{TokenURL: "https://git.example.com/token"},
+		}, &oauth2.DeviceAuthResponse{Interval: 5})
+		require.NoError(t, err)
+		assert.Equal(t, []bool{false, false, false}, reused)
+	})
+}
+
+// TestPollDeviceWaits checks the wait before the first poll. The server can name
+// none, or one that a duration cannot hold.
+func TestPollDeviceWaits(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		want     string
+		interval int64
+	}{
+		"named":     {interval: 7, want: "body after 7s"},
+		"missing":   {interval: 0, want: "body after 5s"},
+		"negative":  {interval: -1, want: "body after 5s"},
+		"too large": {interval: math.MaxInt64, want: "body after 5s"},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				server := &pollServer{accepts: []string{placeBody}}
+
+				_, err := pollFor(t, server, oauth2.Config{}, oauth2.DeviceAuthResponse{Interval: tt.interval})
+				require.NoError(t, err)
+				assert.Equal(t, []string{tt.want}, server.polls)
+			})
+		})
+	}
+}
+
+// TestPollDeviceEndsWhenTheCodeExpires checks that polling does not outlast the
+// code.
+func TestPollDeviceEndsWhenTheCodeExpires(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		server := &pollServer{accepts: []string{placeBody}, pending: 9}
+
+		_, err := pollFor(t, server, oauth2.Config{}, oauth2.DeviceAuthResponse{
+			Interval: 5,
+			Expiry:   time.Now().Add(12 * time.Second),
+		})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Equal(t, []string{"body after 5s", "body after 5s"}, server.polls)
+	})
 }
 
 // TestCheckDeviceAuth covers each response that is refused.

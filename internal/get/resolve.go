@@ -738,7 +738,10 @@ func namedHost(ref string) string {
 	return parsed.Host
 }
 
-// sameEndpoint reports whether two URLs name one path on one server.
+// sameEndpoint reports whether requests to two URLs reach one endpoint.
+//
+// The path and query are compared as they are sent, because a server can route
+// on either one.
 //
 // Parameters:
 //   - first: absolute URL.
@@ -757,7 +760,7 @@ func sameEndpoint(first, second string) bool {
 		return false
 	}
 
-	return forge.SameHost(one.Host, two.Host) && one.Path == two.Path
+	return forge.SameHost(one.Host, two.Host) && one.RequestURI() == two.RequestURI()
 }
 
 // loginHint returns the option that preselects username on the sign-in page.

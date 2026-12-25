@@ -418,6 +418,18 @@ func TestResolveLimitsForgeRulesToItsTokenEndpoint(t *testing.T) {
 			style:    oauth2.AuthStyleAutoDetect,
 			want:     false,
 		},
+		"another query": {
+			host:     "github.com",
+			tokenURL: "/login/oauth/access_token?auth=header",
+			style:    oauth2.AuthStyleAutoDetect,
+			want:     false,
+		},
+		"same path only once decoded": {
+			host:     "github.com",
+			tokenURL: "/login%2Foauth/access_token",
+			style:    oauth2.AuthStyleAutoDetect,
+			want:     false,
+		},
 		"no rule about the secret": {
 			host:     "gitlab.com",
 			tokenURL: "/oauth/token",

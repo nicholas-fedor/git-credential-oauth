@@ -8,14 +8,31 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/clientcredentials"
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
 )
+
+// devicePoll is the next poll of the token endpoint in a device grant.
+type devicePoll struct {
+	// request sends one token request. Its grant_type parameter selects the device
+	// grant.
+	request clientcredentials.Config
+
+	// interval is the wait before the poll.
+	interval time.Duration
+
+	// detect allows one change of the place for the client ID, from the body to the
+	// header.
+	detect bool
+}
 
 // Characters allowed in the text a device endpoint sends for the user.
 const (
@@ -29,16 +46,43 @@ const (
 	urlCharacters = codeCharacters + "._~:/?#[]@!$&'()*+,;=%"
 )
 
-// Error codes for a client that the token endpoint does not accept.
+// Error codes from the token endpoint in a device grant.
 //
-// See https://datatracker.ietf.org/doc/html/rfc6749#section-5.2.
+// See https://datatracker.ietf.org/doc/html/rfc8628#section-3.5 and
+// https://datatracker.ietf.org/doc/html/rfc6749#section-5.2.
 const (
+	// codePending means that the user has not decided yet.
+	codePending = "authorization_pending"
+
+	// codeSlowDown means that the polls come too fast.
+	codeSlowDown = "slow_down"
+
+	// codeAccessDenied means that the user declined.
+	codeAccessDenied = "access_denied"
+
+	// codeExpiredToken means that the device code expired.
+	codeExpiredToken = "expired_token"
+
+	// codeInvalidGrant means that the device code is not valid.
+	codeInvalidGrant = "invalid_grant"
+
 	// codeInvalidClient means that the server could not identify the client.
 	codeInvalidClient = "invalid_client"
 
 	// codeUnauthorizedClient means that the client may not use the grant. Some
 	// servers also send it when they find no client ID where they look for one.
 	codeUnauthorizedClient = "unauthorized_client"
+)
+
+const (
+	// grantDevice is the grant type of a device poll.
+	grantDevice = "urn:ietf:params:oauth:grant-type:device_code"
+
+	// defaultInterval is the wait before each poll when the server names none.
+	defaultInterval = 5 * time.Second
+
+	// slowDownStep is how much longer each wait gets after a slow_down.
+	slowDownStep = 5 * time.Second
 )
 
 // acquireDevice runs the RFC 8628 device authorization grant.
@@ -97,11 +141,9 @@ func (a *ConfigAcquirer) acquireDevice(
 
 // pollDevice asks for the token once per interval until the user decides.
 //
-// Without a set style, the library sends each poll twice, because it tries a
-// header and then the body for the client ID. A server can answer the second
-// request with slow_down, which makes every later wait 5 seconds longer. Each
-// poll here uses one style. It starts with the body and changes to the header
-// when the server refuses the client.
+// The library's own loop sends two requests per poll when no style is set, and a
+// server can answer the second with slow_down. Running that loop once per style
+// would lose a wait that slow_down made longer.
 //
 // Parameters:
 //   - ctx: cancellation and deadline.
@@ -116,44 +158,125 @@ func pollDevice(
 	cfg oauth2.Config,
 	auth *oauth2.DeviceAuthResponse,
 ) (Token, error) {
-	detect := cfg.Endpoint.AuthStyle == oauth2.AuthStyleAutoDetect
-	if detect {
-		cfg.Endpoint.AuthStyle = oauth2.AuthStyleInParams
+	if !auth.Expiry.IsZero() {
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithDeadline(ctx, auth.Expiry)
+		defer cancel()
 	}
 
-	token, err := cfg.DeviceAccessToken(ctx, auth)
-	if detect && refusesClient(err) {
-		cfg.Endpoint.AuthStyle = oauth2.AuthStyleInHeader
+	poll := newDevicePoll(cfg, auth)
+	client := oauth2.NewClient(ctx, nil)
 
-		token, err = cfg.DeviceAccessToken(ctx, auth)
+	for {
+		select {
+		case <-ctx.Done():
+			return Token{}, fmt.Errorf("device access token: %w", ctx.Err())
+		case <-time.After(poll.interval):
+		}
+
+		// A server can close an idle connection just as a poll is sent on it, and Go
+		// does not send a POST again. A new connection for each poll avoids this.
+		client.CloseIdleConnections()
+
+		token, err := poll.request.Token(ctx)
+		if err == nil {
+			return FromOAuth2(token), nil
+		}
+
+		if !poll.adjust(err) {
+			return Token{}, fmt.Errorf("device access token: %w", quoteBody(err))
+		}
+	}
+}
+
+// newDevicePoll returns the first poll.
+//
+// Without a set style, the poll has the client ID in the body, where RFC 8628
+// section 3.4 puts it.
+//
+// Parameters:
+//   - cfg: OAuth client configuration.
+//   - auth: response from the device endpoint. A missing or unusable interval
+//     means 5 seconds.
+//
+// Returns:
+//   - *devicePoll: first poll.
+func newDevicePoll(cfg oauth2.Config, auth *oauth2.DeviceAuthResponse) *devicePoll {
+	poll := &devicePoll{
+		request: clientcredentials.Config{
+			ClientID:     cfg.ClientID,
+			ClientSecret: cfg.ClientSecret,
+			TokenURL:     cfg.Endpoint.TokenURL,
+			Scopes:       cfg.Scopes,
+			EndpointParams: url.Values{
+				"grant_type":  {grantDevice},
+				"device_code": {auth.DeviceCode},
+				"client_id":   {cfg.ClientID},
+			},
+			AuthStyle: cmp.Or(cfg.Endpoint.AuthStyle, oauth2.AuthStyleInParams),
+		},
+		interval: defaultInterval,
+		detect:   cfg.Endpoint.AuthStyle == oauth2.AuthStyleAutoDetect,
 	}
 
-	if err != nil {
-		return Token{}, fmt.Errorf("device access token: %w", quoteBody(err))
+	if auth.Interval > 0 && auth.Interval <= math.MaxInt64/int64(time.Second) {
+		poll.interval = time.Duration(auth.Interval) * time.Second
 	}
 
-	return FromOAuth2(token), nil
+	return poll
+}
+
+// adjust prepares the poll that follows a failed one.
+//
+// Parameters:
+//   - err: error from the failed poll.
+//
+// Returns:
+//   - bool: false when err ends the grant.
+func (p *devicePoll) adjust(err error) bool {
+	refusal, matched := errors.AsType[*oauth2.RetrieveError](err)
+
+	switch {
+	case !matched:
+		return false
+	case refusal.ErrorCode == codePending:
+		return true
+	case refusal.ErrorCode == codeSlowDown:
+		p.interval += slowDownStep
+
+		return true
+	case p.detect && refusesClient(refusal):
+		p.detect = false
+		p.request.AuthStyle = oauth2.AuthStyleInHeader
+
+		return true
+	default:
+		return false
+	}
 }
 
 // refusesClient reports whether the token endpoint refused the client itself.
 //
-// Some servers do this with a 401 status and no OAuth error code.
+// Some servers do this with only a 401 status. Their answer has no error code, or
+// one of their own. A code that names the grant as the problem wins over the
+// status.
 //
 // Parameters:
-//   - err: error from a token request.
+//   - refusal: answer from the token endpoint.
 //
 // Returns:
 //   - bool: true for an invalid_client or unauthorized_client code, or a 401
-//     status.
-func refusesClient(err error) bool {
-	refusal, matched := errors.AsType[*oauth2.RetrieveError](err)
-	if !matched {
+//     status without a code about the grant.
+func refusesClient(refusal *oauth2.RetrieveError) bool {
+	switch refusal.ErrorCode {
+	case codeInvalidClient, codeUnauthorizedClient:
+		return true
+	case codeAccessDenied, codeExpiredToken, codeInvalidGrant:
 		return false
+	default:
+		return refusal.Response.StatusCode == http.StatusUnauthorized
 	}
-
-	return refusal.ErrorCode == codeInvalidClient ||
-		refusal.ErrorCode == codeUnauthorizedClient ||
-		refusal.Response.StatusCode == http.StatusUnauthorized
 }
 
 // checkDeviceAuth rejects a response that could send the user to another
