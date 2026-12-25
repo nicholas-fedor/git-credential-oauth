@@ -1,0 +1,45 @@
+# git-credential-oauth
+
+> A Git credential helper that signs in to forges with OAuth
+
+## Getting started
+
+- [Getting started](https://git-credential-oauth.nickfedor.com/v0.1.0/getting-started/): Install git-credential-oauth, configure it as your Git credential helper, register an OAuth application, and make your first authenticated request
+
+## Installation
+
+- [Installation](https://git-credential-oauth.nickfedor.com/v0.1.0/installation/): Every way to install git-credential-oauth, how releases are verified, and how to update or remove it
+
+## Configuration
+
+- [Configuration](https://git-credential-oauth.nickfedor.com/v0.1.0/configuration/): How Git's credential helper chain is ordered, how this helper fits into it, and how to change the arrangement
+- [Storage](https://git-credential-oauth.nickfedor.com/v0.1.0/configuration/storage/): What each storage helper keeps, how to choose one, and the failure modes to recognize
+- [Configuration keys](https://git-credential-oauth.nickfedor.com/v0.1.0/configuration/keys/): The eight Git configuration keys this helper reads, what they override, and when to reach for them
+
+## Forges
+
+- [Forges](https://git-credential-oauth.nickfedor.com/v0.1.0/forges/): Which hosts this helper recognizes, how to register your own OAuth application on each, and how unrecognized hosts are classified
+
+## CLI Reference
+
+- [CLI Reference](https://git-credential-oauth.nickfedor.com/v0.1.0/cli-reference/): Every git-credential-oauth command and flag, generated from the program itself
+- [Capability](https://git-credential-oauth.nickfedor.com/v0.1.0/cli-reference/capability/): Write the git credential capabilities this helper supports. The output follows the format of git credential capability, listing version 0 and the authtype ca...
+- [Configure](https://git-credential-oauth.nickfedor.com/v0.1.0/cli-reference/configure/): Register this program as git's credential helper in the global git config. The existing credential.helper list is replaced, not appended to. It becomes an em...
+- [Get](https://git-credential-oauth.nickfedor.com/v0.1.0/cli-reference/get/): Read a credential request from standard input and write the resolved credential to standard output in the git credential protocol format. git invokes this op...
+- [Unconfigure](https://git-credential-oauth.nickfedor.com/v0.1.0/cli-reference/unconfigure/): Remove this program from the global git config. Every credential.helper value configure can write is removed, whichever storage helper and grant were chosen,...
+- [Version](https://git-credential-oauth.nickfedor.com/v0.1.0/cli-reference/version/): Print the version of the installed binary. The version is stamped into the binary at link time. A build that was never stamped reports Go's module version in...
+
+## How it works
+
+- [How it works](https://git-credential-oauth.nickfedor.com/v0.1.0/how-it-works/): What Git sends this helper, how it chooses a grant, what it returns, and which Git versions support each part
+
+## Troubleshooting
+
+- [Troubleshooting](https://git-credential-oauth.nickfedor.com/v0.1.0/troubleshooting/): Diagnosing a Git request that does not get a credential, and what each error from this helper means
+
+## Security
+
+- [Security](https://git-credential-oauth.nickfedor.com/v0.1.0/security/): What git-credential-oauth holds, what it sends where, how releases are signed, and how to report a vulnerability
+
+---
+Site: https://git-credential-oauth.nickfedor.com/v0.1.0/
