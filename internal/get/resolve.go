@@ -189,10 +189,12 @@ func resolveClient(
 
 	client = overridden.Client
 
-	// The forge's rule covers its own token endpoint. A host that is only named
-	// like the forge can have another one, which may need no secret.
+	// The forge's rules cover its own token endpoint. A host that is only named
+	// like the forge can have another one, which may need no secret or may take the
+	// client ID only in a header.
 	if !sameEndpoint(client.Endpoint.TokenURL, forgeTokenURL) {
 		client.SecretRequired = false
+		client.Endpoint.AuthStyle = oauth2.AuthStyleAutoDetect
 	}
 
 	return client, overridden.RedirectURL, nil
@@ -383,8 +385,7 @@ func applyOverrides(
 // applyEndpointOverrides resolves found endpoint URLs against gitURL.
 //
 // An empty configured value clears that URL. A configured device URL turns the
-// device grant on, and a cleared one turns it off. A token URL that names
-// another endpoint clears the forge's way of sending the client ID.
+// device grant on, and a cleared one turns it off.
 //
 // Parameters:
 //   - client: client whose endpoint is copied and updated.
@@ -414,11 +415,6 @@ func applyEndpointOverrides(
 		resolved, err := resolveConfiguredURL(gitURL, overrides.TokenURL)
 		if err != nil {
 			return forge.Client{}, err
-		}
-
-		// Another endpoint may accept the client ID only in a header.
-		if !sameEndpoint(resolved, updated.Endpoint.TokenURL) {
-			updated.Endpoint.AuthStyle = oauth2.AuthStyleAutoDetect
 		}
 
 		updated.Endpoint.TokenURL = resolved
@@ -742,7 +738,10 @@ func namedHost(ref string) string {
 	return parsed.Host
 }
 
-// sameEndpoint reports whether two URLs name one path on one server.
+// sameEndpoint reports whether requests to two URLs reach one endpoint.
+//
+// The path and query are compared as they are sent, because a server can route
+// on either one.
 //
 // Parameters:
 //   - first: absolute URL.
@@ -761,7 +760,7 @@ func sameEndpoint(first, second string) bool {
 		return false
 	}
 
-	return forge.SameHost(one.Host, two.Host) && one.Path == two.Path
+	return forge.SameHost(one.Host, two.Host) && one.RequestURI() == two.RequestURI()
 }
 
 // loginHint returns the option that preselects username on the sign-in page.

@@ -229,7 +229,6 @@ func TestDeriveSelfHosted(t *testing.T) {
 				AuthURL:       "https://git.example.com/oauth/authorize",
 				DeviceAuthURL: "https://git.example.com/oauth/authorize_device",
 				TokenURL:      "https://git.example.com/oauth/token",
-				AuthStyle:     oauth2.AuthStyleInParams,
 			},
 		},
 		{

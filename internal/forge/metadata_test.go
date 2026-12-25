@@ -302,7 +302,7 @@ func TestFromMetadataUsesPublishedEndpoints(t *testing.T) {
 	assert.Equal(t, "https://git.example.com/custom/token", client.Endpoint.TokenURL)
 	assert.Equal(t, "https://git.example.com/custom/device", client.Endpoint.DeviceAuthURL)
 	assert.True(t, client.PKCE)
-	assert.Equal(t, oauth2.AuthStyleInParams, client.Endpoint.AuthStyle)
+	assert.Equal(t, oauth2.AuthStyleAutoDetect, client.Endpoint.AuthStyle)
 }
 
 // TestFromMetadataRejectsEndpointsOnAnotherHost covers the mix-up attack, for
