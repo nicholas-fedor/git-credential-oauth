@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Publish versioned docs and add a logo by @nicholas-fedor in [#145](https://github.com/nicholas-fedor/git-credential-oauth/pull/145)
 
+### Chores
+
+- Update nicholas-fedor/govulncheck-action action to v1.1.4 by @renovate[bot] in [#147](https://github.com/nicholas-fedor/git-credential-oauth/pull/147)
+
 ## [0.2.0] - 2026-12-25
 
 ### Changed
