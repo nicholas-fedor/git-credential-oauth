@@ -39,9 +39,17 @@ jobs:
         with:
           egress-policy: audit
 
+      - name: Require a Published Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --silent "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION"
+
       - name: Checkout Repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Re-runs on main build its tip. An empty ref keeps a tag on the run's commit.
+          ref: ${{ github.ref == 'refs/heads/main' && github.ref || '' }}
           fetch-depth: 0
           persist-credentials: false
 
