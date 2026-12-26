@@ -1,0 +1,35 @@
+/* Cuts the site's title short when the navbar has no room for it and the version selector. The logo
+   keeps its size. */
+.navbar-title > a {
+  min-width: 0;
+}
+
+.navbar-title > a > img {
+  flex-shrink: 0;
+}
+
+.navbar-title > a > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Opens the version menu below its button, from the button's leading edge. The theme's script sets
+   an inline transform that ends the menu at the button's trailing edge instead, where a narrow
+   screen cuts it off. */
+.version-selector .hextra-language-options {
+  position: absolute;
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-start: 0;
+  transform: none !important;
+}
+
+/* The version selector's alias badges, such as "latest", beside a version's title. */
+.version-alias {
+  margin-inline-start: 0.5rem;
+  padding: 0 0.375rem;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}

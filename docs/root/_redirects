@@ -1,0 +1,27 @@
+# Cloudflare Pages answers these paths before it looks for a file.
+# https://developers.cloudflare.com/pages/configuration/redirects/
+/ /latest/ 302
+
+# Addresses without a version lead to the latest one. A rule that ends in /*
+# doesn't match the address without its last slash, so each section has two.
+/cli-reference /latest/cli-reference/ 301
+/cli-reference/* /latest/cli-reference/:splat 301
+/configuration /latest/configuration/ 301
+/configuration/* /latest/configuration/:splat 301
+/forges /latest/forges/ 301
+/forges/* /latest/forges/:splat 301
+/getting-started /latest/getting-started/ 301
+/getting-started/* /latest/getting-started/:splat 301
+/how-it-works /latest/how-it-works/ 301
+/how-it-works/* /latest/how-it-works/:splat 301
+/installation /latest/installation/ 301
+/installation/* /latest/installation/:splat 301
+/security /latest/security/ 301
+/security/* /latest/security/:splat 301
+/troubleshooting /latest/troubleshooting/ 301
+/troubleshooting/* /latest/troubleshooting/:splat 301
+
+# Tools look for these files at the root of the site.
+/index.md /latest/index.md 302
+/llms.txt /latest/llms.txt 302
+/sitemap.xml /latest/sitemap.xml 302

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>git-credential-oauth</title>
+  <!-- A token split in two. Its halves match only each other. -->
+  <rect width="512" height="512" rx="112" fill="#123a40"/>
+  <path fill="#f6f1e7" d="M240 68.7A188 188 0 0 0 240 443.3V338.5A90 90 0 1 1 240 173.5Z"/>
+  <path fill="#f2a33a" d="M272 68.7A188 188 0 0 1 272 443.3V280H256.8A58 58 0 1 1 256.8 232H272Z"/>
+</svg>

@@ -18,6 +18,10 @@ vars:
     -X 'github.com/nicholas-fedor/git-credential-oauth/internal/version.Version={{.VERSION}}'
     -X 'github.com/nicholas-fedor/git-credential-oauth/internal/version.CommitSHA={{.COMMIT_SHA}}'
     -X 'github.com/nicholas-fedor/git-credential-oauth/internal/version.BuildTime={{.BUILD_TIME}}'
+  # The assembled docs site, and the address docs:preview:serve serves it on.
+  PREVIEW_DIR: docs/public/versioned-docs
+  PREVIEW_PORT: 1314
+  PREVIEW_ORIGIN: http://localhost:{{.PREVIEW_PORT}}
 
 tasks:
   default:
@@ -40,10 +44,82 @@ tasks:
     cmds:
       - go run .
 
-  docs:
+  docs:gen:
     desc: "Regenerate the Hugo CLI reference under ./docs/content/cli-reference"
     cmds:
       - go run ./tools/docgen -out ./docs/content/cli-reference
+
+  docs:build:
+    desc: "Build the docs site into ./docs/public"
+    preconditions:
+      - &hugo
+        sh: command -v hugo
+        msg: "Hugo is required. See https://gohugo.io/installation/"
+    cmds:
+      - hugo --source docs --gc --minify
+
+  docs:serve:
+    desc: "Serve the docs site locally with live reload"
+    preconditions:
+      - *hugo
+    cmds:
+      - hugo server --source docs
+
+  # The logo is drawn for any background. The app icons use the version on a
+  # tile, and iOS rounds the corners of its icon by itself. The README shows the
+  # copy in .github/assets.
+  docs:icons:
+    desc: "Update every icon from ./docs/static/images/logo.svg and ./docs/assets/media/icon.svg"
+    dir: docs/static
+    vars:
+      ICON: ../assets/media/icon.svg
+    preconditions:
+      - sh: command -v rsvg-convert && command -v magick
+        msg: "rsvg-convert (librsvg) and magick (ImageMagick) are required"
+    cmds:
+      - mkdir -p "{{.ROOT_DIR}}/.github/assets"
+      - cp images/logo.svg "{{.ROOT_DIR}}/.github/assets/logo.svg"
+      - rsvg-convert --width 16 images/logo.svg --output favicon-16x16.png
+      - rsvg-convert --width 32 images/logo.svg --output favicon-32x32.png
+      - rsvg-convert --width 48 images/logo.svg | magick favicon-16x16.png favicon-32x32.png png:- favicon.ico
+      - rsvg-convert --width 192 {{.ICON}} --output android-chrome-192x192.png
+      - rsvg-convert --width 512 {{.ICON}} --output android-chrome-512x512.png
+      - rsvg-convert --width 180 --background-color '#123a40' {{.ICON}} --output apple-touch-icon.png
+
+  # The build script checks out the cf-pages branch, so the preview's version
+  # selector lists every published version.
+  docs:preview:build:
+    desc: "Assemble the published site with this checkout as dev into ./{{.PREVIEW_DIR}}"
+    preconditions:
+      - *hugo
+      - sh: command -v jq
+        msg: "jq is required. See https://jqlang.org/download/"
+    cmds:
+      - git fetch --quiet origin cf-pages
+      - >-
+        cd docs && SITE="{{.ROOT_DIR}}/{{.PREVIEW_DIR}}"
+        VERSION=dev BASE_URL={{.PREVIEW_ORIGIN}} BRANCH=cf-pages ROOT=root
+        bash ../.github/actions/build-versioned-docs/build.sh
+
+  docs:preview:serve:
+    desc: "Serve the assembled preview on {{.PREVIEW_ORIGIN}}/dev/"
+    preconditions:
+      - sh: test -f {{.PREVIEW_DIR}}/versions.json
+        msg: "Run task docs:preview:build first"
+    cmds:
+      - python3 -m http.server {{.PREVIEW_PORT}} --bind 127.0.0.1 --directory {{.PREVIEW_DIR}}
+
+  docs:check:
+    desc: "Check the links of the assembled preview, as the docs workflow does"
+    deps: [docs:preview:build]
+    preconditions:
+      - sh: command -v lychee
+        msg: "lychee is required. See https://lychee.cli.rs/guides/getting-started/"
+    cmds:
+      - >-
+        lychee --config docs/lychee.toml --root-dir "$PWD/{{.PREVIEW_DIR}}"
+        --remap "^{{.PREVIEW_ORIGIN}}/ file://$PWD/{{.PREVIEW_DIR}}/"
+        '{{.PREVIEW_DIR}}/dev/**/*.html' '{{.PREVIEW_DIR}}/*.html'
 
   fmt:
     desc: "Format code with golangci-lint fmt"

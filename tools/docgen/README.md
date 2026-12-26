@@ -45,7 +45,7 @@ go run ./tools/docgen -out ./docs/content/cli-reference
 or via Taskfile:
 
 ```bash
-task docs
+task docs:gen
 ```
 
 ### Flags
@@ -86,4 +86,4 @@ docgen can also be triggered via `go:generate`:
 
 - docgen is part of the main module (no separate `go.mod`).
 - Templates are resolved relative to `renderer.go`, so the output directory is the only thing the working directory affects.
-- Run `task docs` after any CLI change that affects command descriptions, flags, or subcommands, and commit the regenerated pages.
+- Run `task docs:gen` after any CLI change that affects command descriptions, flags, or subcommands, and commit the regenerated pages.
