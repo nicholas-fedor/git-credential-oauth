@@ -20,42 +20,19 @@
     </p>
   </main>
   <script>
-    // This page answers every missing path on the site, including paths
-    // inside a version. A path inside a version keeps the visitor in that
-    // version. Any other path, such as /installation/, goes to the same page in
-    // the latest version when that page exists.
+    // This page answers every missing path on the site. A path inside a version
+    // gets a button that keeps the visitor in that version, ahead of the one for
+    // the latest documentation.
     (function () {
-      var message = document.getElementById("message");
-      var notFound = message.textContent;
       var segment = location.pathname.split("/")[1];
 
-      // The latest alias has the latest documentation button already. Any
-      // other version gets its own button ahead of it.
-      function showVersion(title) {
-        var home = document.getElementById("version-home");
-        message.textContent = "This page isn't in the " + title + " documentation. It may have moved or been renamed.";
-        if (segment === "latest") {
-          return;
-        }
-        home.href = "/" + segment + "/";
-        home.textContent = "Go to the " + title + " documentation";
-        home.hidden = false;
-        document.getElementById("latest-home").classList.add("secondary");
-      }
-
-      function findInLatest() {
-        var target = "/latest" + location.pathname;
-        message.textContent = "Looking for this page in the latest documentation…";
-        return fetch(target, { method: "HEAD" }).then(function (response) {
-          if (!response.ok) {
-            throw new Error("not in latest");
-          }
-          location.replace(target + location.search + location.hash);
-        });
+      function name(title) {
+        document.getElementById("message").textContent =
+          "This page isn't in the " + title + " documentation. It may have moved or been renamed.";
       }
 
       if (segment === "latest") {
-        showVersion("latest");
+        name("latest");
         return;
       }
 
@@ -66,16 +43,20 @@
         })
         .then(function (versions) {
           var version = versions.find(function (entry) {
-            return entry.version === segment || entry.aliases.includes(segment);
+            return entry.version === segment;
           });
-          if (version) {
-            showVersion(version.title);
+          if (!version) {
             return;
           }
-          return findInLatest();
+          var home = document.getElementById("version-home");
+          name(version.title);
+          home.href = "/" + segment + "/";
+          home.textContent = "Go to the " + version.title + " documentation";
+          home.hidden = false;
+          document.getElementById("latest-home").classList.add("secondary");
         })
         .catch(function () {
-          message.textContent = notFound;
+          // The page already has a message that fits any address.
         });
     })();
   </script>
