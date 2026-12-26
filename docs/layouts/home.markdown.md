@@ -1,2 +1,1 @@
-{{- .Title | replaceRE "\n" " " | printf "# %s" }}
-{{ .RawContent }}
+{{- partial "page-markdown.md" . -}}

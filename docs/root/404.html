@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page Not Found | git-credential-oauth Documentation</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/latest/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <main>
+    <img class="logo" src="/latest/images/logo.svg" alt="git-credential-oauth logo">
+    <p class="code">404</p>
+    <h1>Page not found</h1>
+    <p id="message">This page isn't part of the git-credential-oauth documentation. It may have moved or been renamed.</p>
+    <p class="actions">
+      <a id="version-home" class="button" href="/latest/" hidden></a>
+      <a id="latest-home" class="button" href="/latest/">Go to the latest documentation</a>
+    </p>
+  </main>
+  <script>
+    // This page answers every missing path on the site. A path inside a version
+    // gets a button that keeps the visitor in that version, ahead of the one for
+    // the latest documentation.
+    (function () {
+      var segment = location.pathname.split("/")[1];
+
+      function name(title) {
+        document.getElementById("message").textContent =
+          "This page isn't in the " + title + " documentation. It may have moved or been renamed.";
+      }
+
+      if (segment === "latest") {
+        name("latest");
+        return;
+      }
+
+      // A cached list can lack a new version, so it is checked with the host first.
+      fetch("/versions.json", { cache: "no-cache" })
+        .then(function (response) {
+          return response.json();
+        })
+        .then(function (versions) {
+          var version = versions.find(function (entry) {
+            return entry.version === segment;
+          });
+          if (!version) {
+            return;
+          }
+          var home = document.getElementById("version-home");
+          name(version.title);
+          home.href = "/" + segment + "/";
+          home.textContent = "Go to the " + version.title + " documentation";
+          home.hidden = false;
+          document.getElementById("latest-home").classList.add("secondary");
+        })
+        .catch(function () {
+          // The page already has a message that fits any address.
+        });
+    })();
+  </script>
+</body>
+</html>

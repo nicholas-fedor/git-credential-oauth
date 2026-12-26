@@ -1,0 +1,48 @@
+---
+name: Build Versioned Docs
+description: >-
+  Builds a Hugo site as one version of a multi-version docs site kept on a
+  branch. The build lands in a worktree of that branch and is not committed.
+
+# The site branch uses mike's layout, with a directory for each version and
+# the newest release built again into latest/. The caller checks out the
+# repository with fetch-depth: 0 and installs Hugo. The build also needs jq.
+
+inputs:
+  version:
+    description: Directory and versions.json entry to build, such as dev or v0.2.0.
+    required: true
+  base-url:
+    description: URL the site branch is served from, such as https://example.org.
+    required: true
+  branch:
+    description: Branch that holds the published site.
+    default: cf-pages
+  source:
+    description: Directory of the Hugo site, relative to the repository root.
+    default: .
+  root:
+    description: Directory whose files make up the site's root, relative to the Hugo site. Optional.
+    default: ""
+
+outputs:
+  path:
+    description: Worktree of the site branch that holds the build.
+    value: ${{ steps.build.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build Version
+      id: build
+      shell: bash
+      working-directory: ${{ inputs.source }}
+      env:
+        VERSION: ${{ inputs.version }}
+        BASE_URL: ${{ inputs.base-url }}
+        BRANCH: ${{ inputs.branch }}
+        ROOT: ${{ inputs.root }}
+        SITE: ${{ runner.temp }}/versioned-docs
+      run: |
+        bash "$GITHUB_ACTION_PATH/build.sh"
+        echo "path=$SITE" >>"$GITHUB_OUTPUT"

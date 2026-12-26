@@ -1,6 +1,9 @@
 <!-- markdownlint-disable-next-line no-inline-html -->
 <div align="center">
 
+<!-- markdownlint-disable-next-line no-inline-html -->
+<img src=".github/assets/logo.svg" alt="" width="88" height="88">
+
 # git-credential-oauth
 
 [![GitHub Release](https://img.shields.io/github/v/release/nicholas-fedor/git-credential-oauth)](https://github.com/nicholas-fedor/git-credential-oauth/releases/latest) ![GitHub go.mod Go version](https://img.shields.io/github/go-mod/go-version/nicholas-fedor/git-credential-oauth) [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE.md)
@@ -109,7 +112,7 @@ cd git-credential-oauth
 task install
 ```
 
-See [Installation](https://git-credential-oauth.nickfedor.com/installation/) for architectures, verifying a download's signature, updating, and uninstalling.
+See [Installation](https://git-credential-oauth.nickfedor.com/latest/installation/) for architectures, verifying a download's signature, updating, and uninstalling.
 
 ## Configure Git
 
@@ -150,7 +153,7 @@ git config --global credential.https://github.com.oauthClientSecret <client secr
 
 Gitea and Forgejo need nothing because those servers register an application for this helper themselves. It belongs to the instance, not to this project or anyone's account.
 
-Until a host is configured, a request for it fails with the address of the registration page and the exact keys to set. [Forges](https://git-credential-oauth.nickfedor.com/forges/) has step-by-step instructions for each forge, including hosts this helper does not recognize.
+Until a host is configured, a request for it fails with the address of the registration page and the exact keys to set. [Forges](https://git-credential-oauth.nickfedor.com/latest/forges/) has step-by-step instructions for each forge, including hosts this helper does not recognize.
 
 ## Machines without a browser
 
@@ -174,19 +177,19 @@ This removes the helper lines `configure` wrote and nothing else. Stored tokens 
 
 | Page | Covers |
 | --- | --- |
-| [Getting started](https://git-credential-oauth.nickfedor.com/getting-started/) | From nothing to the first authenticated request |
-| [Installation](https://git-credential-oauth.nickfedor.com/installation/) | Every install method, release verification, updating, uninstalling |
-| [Configuration](https://git-credential-oauth.nickfedor.com/configuration/) | The helper chain, per-host helpers, several accounts on one host |
-| [Storage](https://git-credential-oauth.nickfedor.com/configuration/storage/) | What each storage helper keeps, and when each one fails |
-| [Configuration keys](https://git-credential-oauth.nickfedor.com/configuration/keys/) | All eight `credential.*` keys this helper reads |
-| [Forges](https://git-credential-oauth.nickfedor.com/forges/) | Registering an application on each forge, and host classification |
-| [How it works](https://git-credential-oauth.nickfedor.com/how-it-works/) | The credential protocol, the grants, and Git version support |
-| [Troubleshooting](https://git-credential-oauth.nickfedor.com/troubleshooting/) | Diagnosing a request, and what each error means |
-| [CLI reference](https://git-credential-oauth.nickfedor.com/cli-reference/) | Every command and flag |
+| [Getting started](https://git-credential-oauth.nickfedor.com/latest/getting-started/) | From nothing to the first authenticated request |
+| [Installation](https://git-credential-oauth.nickfedor.com/latest/installation/) | Every install method, release verification, updating, uninstalling |
+| [Configuration](https://git-credential-oauth.nickfedor.com/latest/configuration/) | The helper chain, per-host helpers, several accounts on one host |
+| [Storage](https://git-credential-oauth.nickfedor.com/latest/configuration/storage/) | What each storage helper keeps, and when each one fails |
+| [Configuration keys](https://git-credential-oauth.nickfedor.com/latest/configuration/keys/) | All eight `credential.*` keys this helper reads |
+| [Forges](https://git-credential-oauth.nickfedor.com/latest/forges/) | Registering an application on each forge, and host classification |
+| [How it works](https://git-credential-oauth.nickfedor.com/latest/how-it-works/) | The credential protocol, the grants, and Git version support |
+| [Troubleshooting](https://git-credential-oauth.nickfedor.com/latest/troubleshooting/) | Diagnosing a request, and what each error means |
+| [CLI reference](https://git-credential-oauth.nickfedor.com/latest/cli-reference/) | Every command and flag |
 
 ## Security
 
-The program writes no files and holds no credential after it exits. Every browser sign-in uses PKCE and a random `state` on a loopback redirect, and every remote and OAuth endpoint must use HTTPS. See [Security](https://git-credential-oauth.nickfedor.com/security/).
+The program writes no files and holds no credential after it exits. Every browser sign-in uses PKCE and a random `state` on a loopback redirect, and every remote and OAuth endpoint must use HTTPS. See [Security](https://git-credential-oauth.nickfedor.com/latest/security/).
 
 Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/nicholas-fedor/git-credential-oauth/security/advisories/new).
 

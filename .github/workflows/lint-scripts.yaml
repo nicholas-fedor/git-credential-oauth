@@ -8,6 +8,7 @@ on:
       - main
     paths:
       - "scripts/**"
+      - ".github/actions/**/*.sh"
 
 permissions:
   contents: read # Set default read-only permissions
@@ -32,4 +33,6 @@ jobs:
           sudo apt-get install --yes shellcheck
 
       - name: Run shellcheck
-        run: shellcheck -s sh -x scripts/*.sh
+        run: |
+          shellcheck -s sh -x scripts/*.sh
+          shellcheck -s bash .github/actions/*/*.sh

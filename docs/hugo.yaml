@@ -6,12 +6,18 @@ baseURL: https://git-credential-oauth.nickfedor.com/
 locale: en-us
 title: git-credential-oauth
 
+# Pages show the date of their last commit.
+# https://gohugo.io/configuration/all/#enablegitinfo
+enableGitInfo: true
+
 # https://gohugo.io/getting-started/configuration/#ignorelogs
 ignoreLogs: ["warning-goldmark-raw-html"]
 
 # The site has no tags or categories, so the empty listing pages are not built.
+# The 404 page in root/ answers for every version. Cloudflare Pages serves the
+# one closest to a missing path, so a version must not have its own.
 # https://gohugo.io/configuration/all/#disablekinds
-disableKinds: ["taxonomy", "term"]
+disableKinds: ["taxonomy", "term", "404"]
 
 # https://gohugo.io/configuration/imaging/
 imaging:
@@ -63,8 +69,31 @@ menus:
 
 # https://gohugo.io/configuration/module/
 module:
+  mounts:
+    - source: static
+      target: static
+    # The favicon is the logo.
+    - source: static/images/logo.svg
+      target: static/favicon.svg
   imports:
     - path: github.com/imfing/hextra
+      mounts:
+        - source: layouts
+          target: layouts
+        # The site's navbar title and table of contents replace the theme's.
+        # These mounts keep the theme's callable, so the site's can use them.
+        - source: layouts/_partials/navbar-title.html
+          target: layouts/_partials/hextra/navbar-title.html
+        - source: layouts/_partials/toc.html
+          target: layouts/_partials/hextra/toc.html
+        - source: assets
+          target: assets
+        - source: i18n
+          target: i18n
+        - source: data
+          target: data
+        - source: static
+          target: static
 
 # https://gohugo.io/configuration/params/
 params:
@@ -111,6 +140,12 @@ params:
   theme:
     default: system
     displayToggle: false
+
+  # The version this build is published as, such as dev or v0.2.0. A versioned
+  # build sets it through HUGO_PARAMS_VERSIONING_VERSION. The navbar shows a
+  # version selector only when it is set.
+  versioning:
+    version: ""
 
 # https://imfing.github.io/hextra/docs/guide/configuration/#llmstxt-support
 outputs:
