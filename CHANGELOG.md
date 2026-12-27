@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Chores
 
+- Update dependency hugo to v0.173.2 by @renovate[bot] in [#149](https://github.com/nicholas-fedor/git-credential-oauth/pull/149)
 - Update nicholas-fedor/govulncheck-action action to v1.1.4 by @renovate[bot] in [#147](https://github.com/nicholas-fedor/git-credential-oauth/pull/147)
 
 ## [0.2.0] - 2026-12-25
