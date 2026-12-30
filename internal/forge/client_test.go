@@ -12,46 +12,46 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// TestParseGitURLRejectsCleartext covers the transport guard.
+// TestParseHTTPSURLRejectsCleartext covers the transport guard.
 //
 // A token issued for an http remote would be sent in the clear, so the remote
 // root itself is refused before any endpoint is derived from it.
-func TestParseGitURLRejectsCleartext(t *testing.T) {
+func TestParseHTTPSURLRejectsCleartext(t *testing.T) {
 	t.Parallel()
 
 	for _, gitURL := range []string{"http://git.example.com", "HTTP://git.example.com", "ftp://git.example.com"} {
-		_, err := parseGitURL(gitURL)
-		require.ErrorIs(t, err, errInsecureGitURL, "git URL %q", gitURL)
+		_, err := parseHTTPSURL(gitURL)
+		require.ErrorIs(t, err, errInsecureURL, "git URL %q", gitURL)
 	}
 
-	parsed, err := parseGitURL("https://git.example.com:8443")
+	parsed, err := parseHTTPSURL("https://git.example.com:8443")
 	require.NoError(t, err)
 	assert.Equal(t, "git.example.com:8443", parsed.Host)
 }
 
-// TestParseGitURLRejectsIncompleteURLs covers the shape checks.
-func TestParseGitURLRejectsIncompleteURLs(t *testing.T) {
+// TestParseHTTPSURLRejectsIncompleteURLs covers the shape checks.
+func TestParseHTTPSURLRejectsIncompleteURLs(t *testing.T) {
 	t.Parallel()
 
-	_, err := parseGitURL("://bad")
-	require.ErrorIs(t, err, errParseGitURL)
+	_, err := parseHTTPSURL("://bad")
+	require.ErrorIs(t, err, errParseURL)
 
 	for _, gitURL := range []string{"", "git.example.com", "https://", "/path"} {
-		_, err = parseGitURL(gitURL)
-		require.ErrorIs(t, err, errMalformedGitURL, "git URL %q", gitURL)
+		_, err = parseHTTPSURL(gitURL)
+		require.ErrorIs(t, err, errMalformedURL, "git URL %q", gitURL)
 	}
 }
 
-// TestHostFromGitURL keeps the port and drops everything else.
-func TestHostFromGitURL(t *testing.T) {
+// TestHostFromURL keeps the port and drops everything else.
+func TestHostFromURL(t *testing.T) {
 	t.Parallel()
 
-	host, err := hostFromGitURL("https://git.example.com:8443/group/repo.git")
+	host, err := hostFromURL("https://git.example.com:8443/group/repo.git")
 	require.NoError(t, err)
 	assert.Equal(t, "git.example.com:8443", host)
 
-	_, err = hostFromGitURL("http://git.example.com")
-	require.ErrorIs(t, err, errInsecureGitURL)
+	_, err = hostFromURL("http://git.example.com")
+	require.ErrorIs(t, err, errInsecureURL)
 }
 
 // TestRefusalHint checks only a refusal over changed scopes has a fix to name.
@@ -171,13 +171,13 @@ func TestPublishedEndpointRejectsUnusableURLs(t *testing.T) {
 	unparseable.TokenEndpoint = "https://git.example.com/%zz"
 
 	_, err = publishedEndpoint("git.example.com", unparseable)
-	require.ErrorIs(t, err, errParseGitURL)
+	require.ErrorIs(t, err, errParseURL)
 
 	relative := base
 	relative.AuthorizationEndpoint = "/authorize"
 
 	_, err = publishedEndpoint("git.example.com", relative)
-	require.ErrorIs(t, err, errMalformedGitURL, "a relative endpoint has no host")
+	require.ErrorIs(t, err, errMalformedURL, "a relative endpoint has no host")
 }
 
 // TestCloneClientIsolatesScopes checks a copy cannot rewrite its source.
@@ -312,7 +312,7 @@ func TestFromMetadataFindsTheDeviceEndpoint(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			client, found, err := FromMetadata(tt.kind, "git.example.com", Metadata{
+			client, err := FromMetadata(tt.kind, "git.example.com", Metadata{
 				Issuer:                      tt.issuer,
 				AuthorizationEndpoint:       tt.authorize,
 				TokenEndpoint:               "https://git.example.com/oauth/token",
@@ -320,7 +320,6 @@ func TestFromMetadataFindsTheDeviceEndpoint(t *testing.T) {
 				GrantTypesSupported:         tt.grants,
 			})
 			require.NoError(t, err)
-			require.True(t, found)
 			assert.Equal(t, tt.want, client.Endpoint.DeviceAuthURL)
 		})
 	}

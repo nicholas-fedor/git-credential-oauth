@@ -293,7 +293,8 @@ func (s Service) ignoreUnscopedClient(
 // noteWarnings logs non-fatal resolve findings.
 //
 // An invalid expiry margin and GitLab-shaped scopes on Gitea or Forgejo are
-// warnings. Neither fails the request.
+// warnings. Published metadata that was not used is a debug event, because the
+// usual endpoints often work without it. None of them fails the request.
 //
 // Parameters:
 //   - ctx: cancellation and request scope.
@@ -304,6 +305,7 @@ func (s Service) noteWarnings(ctx context.Context, resolved *resolution) {
 	}
 
 	noteScopeShape(ctx, s.Deps.Log, resolved.Detected.Kind, resolved.Scopes)
+	noteIgnoredMetadata(ctx, s.Deps.Log, resolved.Detected.Host, resolved.MetadataErr)
 }
 
 // now returns Deps.Now or [time.Now] when Now is nil.
@@ -532,6 +534,21 @@ func noteScopeShape(
 	}
 
 	log.Warn(ctx, "gitlab-shaped scope on gitea or forgejo", "scopes", matched)
+}
+
+// noteIgnoredMetadata logs why a server's published metadata was not used.
+//
+// Parameters:
+//   - ctx: cancellation and request scope.
+//   - log: destination. Nil skips the event.
+//   - host: Git hostname.
+//   - reason: why the metadata was not used. Nil skips the event.
+func noteIgnoredMetadata(ctx context.Context, log Logger, host string, reason error) {
+	if log == nil || reason == nil {
+		return
+	}
+
+	log.Debug(ctx, "ignored published oauth metadata", "host", host, "reason", reason)
 }
 
 // wrapAcquire wraps a token acquisition error and preserves

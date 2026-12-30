@@ -49,15 +49,23 @@ func (c *fakeConfig) GetScoped(_ context.Context, key, _ string) (string, bool, 
 	return value, found, c.scopeErr
 }
 
-// recordingLogger keeps every warning it receives.
+// recordingLogger keeps every debug event and warning it receives.
 type recordingLogger struct {
+	debugs   []string
 	warnings []string
 	mu       sync.Mutex
 }
 
-func (l *recordingLogger) Debug(context.Context, string, ...any) {}
 func (l *recordingLogger) Info(context.Context, string, ...any)  {}
 func (l *recordingLogger) Error(context.Context, string, ...any) {}
+
+// Debug records the message and its key-value pairs.
+func (l *recordingLogger) Debug(_ context.Context, msg string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.debugs = append(l.debugs, fmt.Sprint(append([]any{msg}, args...)...))
+}
 
 // Warn records the message and its key-value pairs.
 func (l *recordingLogger) Warn(_ context.Context, msg string, args ...any) {
@@ -551,6 +559,7 @@ func TestNoteWarningsIsQuietWhenNothingIsWrong(t *testing.T) {
 	})
 
 	assert.Empty(t, log.warnings, "GitLab scopes are right for GitLab")
+	assert.Empty(t, log.debugs)
 }
 
 // TestWarningsTolerateANilLogger checks a missing logger is not a crash.
@@ -560,7 +569,25 @@ func TestWarningsTolerateANilLogger(t *testing.T) {
 	assert.NotPanics(t, func() {
 		warnInvalidMargin(t.Context(), nil, "x")
 		noteScopeShape(t.Context(), nil, forge.KindGitea, []string{"read_repository"})
+		noteIgnoredMetadata(t.Context(), nil, "git.example.com", errLookup)
 	})
+}
+
+// TestGetLogsWhyMetadataWasIgnored checks the reason is logged although the
+// request stops for another cause. It is a debug event, not a warning.
+func TestGetLogsWhyMetadataWasIgnored(t *testing.T) {
+	t.Parallel()
+
+	log := &recordingLogger{}
+	svc := Service{Deps: Deps{Forges: forge.New(), Log: log}}
+
+	_, err := svc.Get(canceledContext(t), credential.Request{Host: "gitlab.example.invalid"}, Options{})
+	require.ErrorIs(t, err, ErrMissingConfig)
+
+	assert.Empty(t, log.warnings)
+	require.Len(t, log.debugs, 1)
+	assert.Contains(t, log.debugs[0], "gitlab.example.invalid")
+	assert.Contains(t, log.debugs[0], context.Canceled.Error())
 }
 
 // TestNowUsesTheInjectedClock covers both clock sources.

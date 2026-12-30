@@ -71,9 +71,6 @@ const (
 )
 
 var (
-	// errMetadataAbsent means the host publishes no metadata document.
-	errMetadataAbsent = errors.New("no authorization server metadata")
-
 	// errMetadataStatus means the metadata endpoint answered unexpectedly.
 	errMetadataStatus = errors.New("authorization server metadata status")
 
@@ -82,6 +79,12 @@ var (
 
 	// errMetadataIssuer means the document named a different host.
 	errMetadataIssuer = errors.New("authorization server metadata issuer")
+
+	// errMetadataEndpoints means the document left out an endpoint that every
+	// sign-in needs.
+	errMetadataEndpoints = errors.New(
+		"authorization server metadata has no authorization or token endpoint",
+	)
 
 	// errRedirect means a request was redirected to a URL that is not https or
 	// is on another host, or was redirected too many times.
@@ -146,12 +149,17 @@ func Discover(
 		_ = resp.Body.Close()
 	}()
 
-	acceptErr := acceptMetadata(resp)
-	if acceptErr != nil {
-		return Metadata{}, false, acceptErr
+	published, err := metadataPublished(resp)
+	if err != nil || !published {
+		return Metadata{}, false, err
 	}
 
-	return parseMetadata(resp.Body, host)
+	meta, err := parseMetadata(resp.Body, host)
+	if err != nil {
+		return Metadata{}, false, err
+	}
+
+	return meta, true, nil
 }
 
 // SupportsPKCES256 reports whether the provider accepts an S256 challenge.
@@ -223,7 +231,7 @@ func CheckRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// acceptMetadata maps a metadata response status to success or absence.
+// metadataPublished reports whether a response holds a metadata document.
 //
 // A host with no metadata answers 404. A host that will not answer at all
 // answers 405, which some servers send for an unknown well-known path.
@@ -232,16 +240,16 @@ func CheckRedirect(req *http.Request, via []*http.Request) error {
 //   - resp: metadata response.
 //
 // Returns:
-//   - error: nil when the document should be read, errMetadataAbsent when the
-//     host publishes none.
-func acceptMetadata(resp *http.Response) error {
+//   - bool: false when the host publishes no document.
+//   - error: any other status.
+func metadataPublished(resp *http.Response) (bool, error) {
 	switch resp.StatusCode {
 	case http.StatusOK:
-		return nil
+		return true, nil
 	case http.StatusNotFound, http.StatusMethodNotAllowed:
-		return errMetadataAbsent
+		return false, nil
 	default:
-		return fmt.Errorf("%w: %s", errMetadataStatus, resp.Status)
+		return false, fmt.Errorf("%w: %s", errMetadataStatus, resp.Status)
 	}
 }
 
@@ -264,25 +272,24 @@ func acceptMetadata(resp *http.Response) error {
 //   - host: Git hostname the document was fetched from.
 //
 // Returns:
-//   - metadata: published endpoints and capabilities.
-//   - found: true when the document was usable.
+//   - Metadata: published endpoints and capabilities.
 //   - error: the body was unreadable, not JSON, or named another issuer.
-func parseMetadata(body io.Reader, host string) (Metadata, bool, error) {
+func parseMetadata(body io.Reader, host string) (Metadata, error) {
 	var meta Metadata
 
 	// The reader is bounded so a host cannot answer with an unbounded body and
 	// exhaust this process during a credential request.
 	readErr := json.UnmarshalRead(io.LimitReader(body, metadataLimit), &meta)
 	if readErr != nil {
-		return Metadata{}, false, fmt.Errorf("%w: %w", errMetadataBody, readErr)
+		return Metadata{}, fmt.Errorf("%w: %w", errMetadataBody, readErr)
 	}
 
 	issuerErr := validateIssuer(meta.Issuer, host)
 	if issuerErr != nil {
-		return Metadata{}, false, issuerErr
+		return Metadata{}, issuerErr
 	}
 
-	return meta, true, nil
+	return meta, nil
 }
 
 // validateIssuer checks the document belongs to the host that served it.

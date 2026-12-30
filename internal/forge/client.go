@@ -75,12 +75,12 @@ const (
 var (
 	// errNotSelfHosted is returned when endpoints cannot be derived for a kind.
 	errNotSelfHosted = errors.New("kind is not self-hosted")
-	// errMalformedGitURL is returned when a git URL cannot be parsed.
-	errMalformedGitURL = errors.New("git URL is malformed")
-	// errParseGitURL wraps a git URL parse failure.
-	errParseGitURL = errors.New("parse git URL")
-	// errInsecureGitURL is returned when a remote is not https.
-	errInsecureGitURL = errors.New("git URL must use https")
+	// errMalformedURL is returned when a URL has no scheme or host.
+	errMalformedURL = errors.New("URL is malformed")
+	// errParseURL wraps a URL parse failure.
+	errParseURL = errors.New("parse URL")
+	// errInsecureURL is returned when a URL is not https.
+	errInsecureURL = errors.New("URL must use https")
 	// errForeignEndpoint is returned when a published endpoint is on a host
 	// other than the Git host.
 	errForeignEndpoint = errors.New("published endpoint is on another host")
@@ -186,7 +186,7 @@ func Derive(kind Kind, gitURL string) (Client, error) {
 		return Client{}, fmt.Errorf("kind %s: %w", kind, errNotSelfHosted)
 	}
 
-	host, err := hostFromGitURL(gitURL)
+	host, err := hostFromURL(gitURL)
 	if err != nil {
 		return Client{}, err
 	}
@@ -204,9 +204,6 @@ func Derive(kind Kind, gitURL string) (Client, error) {
 // Every published endpoint must be on host. A provider whose endpoints are
 // elsewhere needs the operator to name them in Git config.
 //
-// A document that names no authorization or token endpoint is not usable, so
-// the caller keeps whatever it derived instead.
-//
 // A document can list the device grant without naming its endpoint, as GitLab's
 // does. The family's usual device path then applies, under the same root as the
 // authorization endpoint.
@@ -218,12 +215,11 @@ func Derive(kind Kind, gitURL string) (Client, error) {
 //
 // Returns:
 //   - client: client using the published endpoints.
-//   - found: false when the document was not usable.
-//   - error: non-nil when a published endpoint is not https or is on another
-//     host.
-func FromMetadata(kind Kind, host string, meta Metadata) (Client, bool, error) {
+//   - error: non-nil when the authorization or token endpoint is missing, or
+//     when a published endpoint is not https or is on another host.
+func FromMetadata(kind Kind, host string, meta Metadata) (Client, error) {
 	if meta.AuthorizationEndpoint == "" || meta.TokenEndpoint == "" {
-		return Client{}, false, nil
+		return Client{}, errMetadataEndpoints
 	}
 
 	paths := kind.profile().paths
@@ -237,14 +233,14 @@ func FromMetadata(kind Kind, host string, meta Metadata) (Client, bool, error) {
 
 	endpoint, err := publishedEndpoint(host, meta)
 	if err != nil {
-		return Client{}, false, err
+		return Client{}, err
 	}
 
 	client := newClient(host, kind, endpoint)
 
 	client.PKCE = meta.SupportsPKCES256()
 
-	return client, true, nil
+	return client, nil
 }
 
 // SameHost reports whether two hosts name the same https server.
@@ -301,9 +297,9 @@ func publishedEndpoint(host string, meta Metadata) (oauth2.Endpoint, error) {
 			continue
 		}
 
-		endpointHost, err := hostFromGitURL(endpoint)
+		endpointHost, err := hostFromURL(endpoint)
 		if err != nil {
-			return oauth2.Endpoint{}, err
+			return oauth2.Endpoint{}, fmt.Errorf("published endpoint: %w", err)
 		}
 
 		if !SameHost(endpointHost, host) {
@@ -339,18 +335,18 @@ func cloneClient(client Client) Client {
 	return client
 }
 
-// hostFromGitURL returns the host of an absolute gitURL.
+// hostFromURL returns the host of an absolute https URL.
 //
 // The host includes a port when one is present.
 //
 // Parameters:
-//   - gitURL: absolute Git remote root.
+//   - rawURL: Git remote root or published endpoint.
 //
 // Returns:
 //   - string: URL host.
-//   - error: gitURL is not absolute.
-func hostFromGitURL(gitURL string) (string, error) {
-	parsed, err := parseGitURL(gitURL)
+//   - error: the URL is not absolute or not https.
+func hostFromURL(rawURL string) (string, error) {
+	parsed, err := parseHTTPSURL(rawURL)
 	if err != nil {
 		return "", err
 	}
@@ -358,7 +354,7 @@ func hostFromGitURL(gitURL string) (string, error) {
 	return parsed.Host, nil
 }
 
-// parseGitURL parses gitURL and rejects values that are not absolute.
+// parseHTTPSURL parses a URL and rejects one that is not absolute.
 //
 // Both scheme and host are required. A cleartext http scheme is rejected too:
 // RFC 9700 section 2.6 forbids transmitting an authorization response over an
@@ -367,25 +363,25 @@ func hostFromGitURL(gitURL string) (string, error) {
 // which is built locally and never comes through here.
 //
 // Parameters:
-//   - gitURL: Git remote root to parse.
+//   - rawURL: Git remote root or published endpoint to parse.
 //
 // Returns:
 //   - *[url.URL]: parsed absolute https URL.
 //   - error: parse failure, a missing scheme or host, or a non-https scheme.
-func parseGitURL(gitURL string) (*url.URL, error) {
-	parsed, err := url.Parse(gitURL)
+func parseHTTPSURL(rawURL string) (*url.URL, error) {
+	parsed, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errParseGitURL, err)
+		return nil, fmt.Errorf("%w: %w", errParseURL, err)
 	}
 
 	if parsed.Scheme == "" || parsed.Host == "" {
-		return nil, fmt.Errorf("%w: %q", errMalformedGitURL, gitURL)
+		return nil, fmt.Errorf("%w: %q", errMalformedURL, rawURL)
 	}
 
 	if parsed.Scheme != schemeHTTPS {
 		return nil, fmt.Errorf(
 			"%w: %q uses %q",
-			errInsecureGitURL, gitURL, parsed.Scheme,
+			errInsecureURL, rawURL, parsed.Scheme,
 		)
 	}
 

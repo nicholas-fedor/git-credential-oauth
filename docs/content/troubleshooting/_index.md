@@ -172,6 +172,7 @@ For any other reason, revoking the approval does not help. The cause is on the s
 ### The forge shows an error instead of a consent page
 
 - **The redirect URI is wrong or not registered.** Register exactly `http://127.0.0.1`, with no port or path. Forges accept any port on a loopback address.
+- **The page is on the wrong server or path.** Run the helper with `--verbose`. A line with `ignored published oauth metadata` means the helper could not use the endpoints that the server publishes, and gives the reason. It then used the usual endpoints for that kind of server. If they are wrong, set `oauthAuthURL` and `oauthTokenURL` as [Configuration keys](/configuration/keys/) describes.
 - **The client ID is not recognized.** Check for a typo, and that the application is on the same host as the remote. On a Gitea or Forgejo instance whose administrator removed the default applications, the message is `Client ID not registered`; register your own as [Forges](/forges/#gitea-and-forgejo) describes.
 
 ### The consent page works, but the request still fails
