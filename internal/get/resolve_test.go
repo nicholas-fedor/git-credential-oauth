@@ -541,15 +541,16 @@ func TestLookupOrDerive(t *testing.T) {
 
 // TestDiscoverEndpointsFallsBackWhenTheFetchFails keeps the derived client.
 //
-// A host that publishes nothing, or cannot be reached, must not stop a
-// credential that would otherwise work.
+// A host that cannot be reached must not stop a credential that would otherwise
+// work. The reason is returned beside the client.
 func TestDiscoverEndpointsFallsBackWhenTheFetchFails(t *testing.T) {
 	t.Parallel()
 
 	derived, err := forge.Derive(forge.KindGitLab, "https://gitlab.example.invalid")
 	require.NoError(t, err)
 
-	got := discoverEndpoints(canceledContext(t), forge.KindGitLab, "gitlab.example.invalid", derived)
+	got, err := discoverEndpoints(canceledContext(t), forge.KindGitLab, "gitlab.example.invalid", derived)
+	require.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, derived, got)
 }
 

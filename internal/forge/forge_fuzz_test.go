@@ -85,12 +85,8 @@ func FuzzParseMetadata(f *testing.F) {
 	f.Add(`{}`, "")
 
 	f.Fuzz(func(t *testing.T, body, host string) {
-		meta, found, err := parseMetadata(strings.NewReader(body), host)
-		if err != nil || !found {
-			if found {
-				t.Fatalf("found with error %v", err)
-			}
-
+		meta, err := parseMetadata(strings.NewReader(body), host)
+		if err != nil {
 			return
 		}
 
@@ -100,8 +96,8 @@ func FuzzParseMetadata(f *testing.F) {
 		}
 
 		for kind := KindUnknown; int(kind) < kindCount; kind++ {
-			client, ok, fromErr := FromMetadata(kind, host, meta)
-			if fromErr != nil || !ok {
+			client, fromErr := FromMetadata(kind, host, meta)
+			if fromErr != nil {
 				continue
 			}
 

@@ -115,7 +115,7 @@ func TestDiscoverTreatsAbsentMetadataAsNotFound(t *testing.T) {
 
 		_, found, err := Discover(t.Context(), hostOf(server), server.Client())
 
-		require.ErrorIs(t, err, errMetadataAbsent)
+		require.NoError(t, err)
 		assert.False(t, found)
 	}
 }
@@ -292,9 +292,8 @@ func TestFromMetadataUsesPublishedEndpoints(t *testing.T) {
 		CodeChallengeMethodsSupported: []string{"S256"},
 	}
 
-	client, found, err := FromMetadata(KindGitLab, "git.example.com", meta)
+	client, err := FromMetadata(KindGitLab, "git.example.com", meta)
 	require.NoError(t, err)
-	require.True(t, found)
 
 	assert.Equal(t, "https://git.example.com/custom/authorize", client.Endpoint.AuthURL)
 	assert.Equal(t, "https://git.example.com/custom/token", client.Endpoint.TokenURL)
@@ -352,10 +351,9 @@ func TestFromMetadataRejectsEndpointsOnAnotherHost(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, found, err := FromMetadata(KindGitea, "git.example.com:8443", tt.meta)
+			_, err := FromMetadata(KindGitea, "git.example.com:8443", tt.meta)
 
 			require.ErrorIs(t, err, errForeignEndpoint)
-			assert.False(t, found)
 		})
 	}
 }
@@ -364,12 +362,11 @@ func TestFromMetadataRejectsEndpointsOnAnotherHost(t *testing.T) {
 func TestFromMetadataIgnoresHostCase(t *testing.T) {
 	t.Parallel()
 
-	_, found, err := FromMetadata(KindGitea, "Git.Example.com", Metadata{
+	_, err := FromMetadata(KindGitea, "Git.Example.com", Metadata{
 		AuthorizationEndpoint: "https://git.example.com/authorize",
 		TokenEndpoint:         "https://GIT.example.com/token",
 	})
 	require.NoError(t, err)
-	assert.True(t, found)
 }
 
 // TestFromMetadataIgnoresTheDefaultPort accepts endpoints that spell out port
@@ -381,12 +378,11 @@ func TestFromMetadataIgnoresTheDefaultPort(t *testing.T) {
 		require.NoError(t, validateIssuer("https://git.example.com", host))
 		require.NoError(t, validateIssuer("https://git.example.com:443", host))
 
-		_, found, err := FromMetadata(KindGitea, host, Metadata{
+		_, err := FromMetadata(KindGitea, host, Metadata{
 			AuthorizationEndpoint: "https://git.example.com/authorize",
 			TokenEndpoint:         "https://git.example.com:443/token",
 		})
 		require.NoError(t, err)
-		assert.True(t, found)
 	}
 }
 
@@ -404,9 +400,8 @@ func TestFromMetadataDisablesPKCEWhenUnsupported(t *testing.T) {
 		CodeChallengeMethodsSupported: []string{"plain"},
 	}
 
-	client, found, err := FromMetadata(KindGitea, "git.example.com", meta)
+	client, err := FromMetadata(KindGitea, "git.example.com", meta)
 	require.NoError(t, err)
-	require.True(t, found)
 	assert.False(t, client.PKCE, "a provider that cannot take S256")
 }
 
@@ -421,9 +416,8 @@ func TestFromMetadataNeedsBothEndpoints(t *testing.T) {
 	}
 
 	for _, meta := range partials {
-		_, found, err := FromMetadata(KindGitLab, "git.example.com", meta)
-		require.NoError(t, err)
-		assert.False(t, found, "an unusable document is skipped, not fatal")
+		_, err := FromMetadata(KindGitLab, "git.example.com", meta)
+		require.ErrorIs(t, err, errMetadataEndpoints)
 	}
 }
 
@@ -466,10 +460,9 @@ func TestFromMetadataRejectsCleartextEndpoints(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, found, err := FromMetadata(KindGitLab, "git.example.com", tt.meta)
+			_, err := FromMetadata(KindGitLab, "git.example.com", tt.meta)
 
-			require.ErrorIs(t, err, errInsecureGitURL)
-			assert.False(t, found)
+			require.ErrorIs(t, err, errInsecureURL)
 		})
 	}
 }
@@ -484,11 +477,11 @@ func TestFromMetadataKeepsTheFamilyClientID(t *testing.T) {
 		TokenEndpoint:         "https://git.example.com/token",
 	}
 
-	gitea, _, err := FromMetadata(KindGitea, "git.example.com", meta)
+	gitea, err := FromMetadata(KindGitea, "git.example.com", meta)
 	require.NoError(t, err)
 	assert.Equal(t, universalGiteaClientID, gitea.ClientID)
 
-	gitlab, _, err := FromMetadata(KindGitLab, "git.example.com", meta)
+	gitlab, err := FromMetadata(KindGitLab, "git.example.com", meta)
 	require.NoError(t, err)
 	assert.Empty(t, gitlab.ClientID, "GitLab has no published application")
 }
