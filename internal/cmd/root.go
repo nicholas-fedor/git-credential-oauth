@@ -24,6 +24,10 @@ import (
 // text; cobra honors the root values for every subcommand. Every command uses
 // RunE and returns errors instead of exiting.
 //
+// A command name that is not known succeeds silently when a credential request
+// comes with it, as gitcredentials(7) asks for operations that Git may add. Without
+// a request it is an error, so a mistyped command is reported.
+//
 // Each subcommand lives in its own package under internal/cmd and exposes a
 // single constructor, so the tree is assembled here and nowhere else.
 //
@@ -54,8 +58,15 @@ git credential fill < <(printf 'protocol=https\nhost=github.com\n\n')
 
 # Report the build metadata of the installed binary.
 git-credential-oauth version`,
-		Args: cobra.NoArgs,
-		RunE: runHelp,
+		// An unknown name arrives as an argument, and RunE decides about it.
+		Args: cobra.ArbitraryArgs,
+		RunE: func(command *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return runHelp(command)
+			}
+
+			return runUnknown(ctx, deps, command, args)
+		},
 	}
 	silence(root)
 	options.BindPersistent(root, opts)
@@ -101,14 +112,36 @@ func DocRoot(ctx context.Context) *cobra.Command {
 //
 // Parameters:
 //   - command: root command whose help text is written.
-//   - args: unused positional arguments.
 //
 // Returns:
 //   - error: non-nil when help cannot be written.
-func runHelp(command *cobra.Command, _ []string) error {
+func runHelp(command *cobra.Command) error {
 	err := command.Help()
 	if err != nil {
 		return fmt.Errorf("%w: %w", options.ErrWriteOutput, err)
+	}
+
+	return nil
+}
+
+// runUnknown ignores an operation that Git sent, and rejects a mistyped command.
+//
+// Parameters:
+//   - ctx: cancellation for the wait on standard input.
+//   - deps: standard input and the logger. A nil logger is skipped.
+//   - command: root command, named in the error.
+//   - args: positional arguments, starting with the unknown name.
+//
+// Returns:
+//   - error: unknown command, or nil when a credential request came with it.
+func runUnknown(ctx context.Context, deps Dependencies, command *cobra.Command, args []string) error {
+	// Git appends one operation name and nothing else.
+	if len(args) > 1 || !hasRequest(ctx, deps.Stdin) {
+		return cobra.NoArgs(command, args) //nolint:wrapcheck // The message is complete and shown as is.
+	}
+
+	if deps.Log != nil {
+		deps.Log.Debug(ctx, "ignored unknown operation", "operation", args[0])
 	}
 
 	return nil

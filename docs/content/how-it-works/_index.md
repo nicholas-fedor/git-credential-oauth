@@ -64,8 +64,8 @@ With `--bearer`, on a host that accepts a Bearer token (Gitea, Forgejo, bitbucke
 
 | Status | Meaning |
 | --- | --- |
-| 0 | A credential was returned, or the operation was `store` or `erase` |
-| 1 | The sign-in failed, or the request could not be read |
+| 0 | A credential was returned, or the operation was `store`, `erase`, or an unknown one that came with a credential request |
+| 1 | The sign-in failed, the request could not be read, or an unknown command came without a credential request |
 | 2 | The host has no OAuth application configured |
 
 Git prints whatever the helper writes on standard error, and moves on to its own prompt when no helper supplied a credential.

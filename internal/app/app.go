@@ -37,6 +37,7 @@ const (
 // import alias, and the Dependencies literal already fails to compile when a
 // service stops satisfying its command.
 var (
+	_ cmd.Logger            = logger{}
 	_ get.Logger            = logger{}
 	_ helper.Logger         = logger{}
 	_ oauth.Logger          = logger{}
@@ -115,6 +116,7 @@ func dependencies(
 		Stdout:  out.Protocol,
 		Stderr:  out.Diag,
 		Debug:   debug,
+		Log:     log,
 	}
 }
 

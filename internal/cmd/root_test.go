@@ -24,7 +24,7 @@ func TestRunHelpWritesTheHelpText(t *testing.T) {
 	command := &cobra.Command{Use: "x", Long: "help text"}
 	command.SetOut(&out)
 
-	require.NoError(t, runHelp(command, nil))
+	require.NoError(t, runHelp(command))
 	assert.Contains(t, out.String(), "help text")
 }
 

@@ -15,7 +15,7 @@ import (
 
 // TestNewCommand checks the operation git calls is present and silent.
 //
-// gitcredentials(7) requires an unrecognized operation to be ignored
+// gitcredentials(7) requires a helper to ignore an operation it does not support
 // silently, and git inherits this program's standard error, so any output here
 // would appear in the user's terminal on every authenticated push.
 func TestNewCommand(t *testing.T) {

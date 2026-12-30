@@ -4,13 +4,14 @@
 package credential_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
 )
 
-// BenchmarkParseString measures parsing a representative credential request.
-func BenchmarkParseString(b *testing.B) {
+// BenchmarkParse measures parsing a representative credential request.
+func BenchmarkParse(b *testing.B) {
 	const input = "capability[]=authtype\n" +
 		"capability[]=state\n" +
 		"protocol=https\n" +
@@ -24,7 +25,7 @@ func BenchmarkParseString(b *testing.B) {
 	var host string
 
 	for b.Loop() {
-		request, err := credential.ParseString(input)
+		request, err := credential.Parse(strings.NewReader(input))
 		if err != nil {
 			b.Fatal(err)
 		}

@@ -25,7 +25,7 @@ const lineSeparator = "\n"
 func roundTrip(t *testing.T, request Request) Request {
 	t.Helper()
 
-	again, err := ParseString(responseFromRequest(request).String())
+	again, err := Parse(strings.NewReader(responseFromRequest(request).String()))
 	if err != nil {
 		t.Fatalf("re-parse: %v", err)
 	}
@@ -33,7 +33,7 @@ func roundTrip(t *testing.T, request Request) Request {
 	return again
 }
 
-// FuzzParseString checks the two transcript invariants on arbitrary input.
+// FuzzParse checks the two transcript invariants on arbitrary input.
 //
 // The seed corpus holds the two inputs that previously broke them:
 // "url=%0A" injected a newline into an emitted value, and "url=A:\r\r"
@@ -42,7 +42,7 @@ func roundTrip(t *testing.T, request Request) Request {
 //
 // Parameters:
 //   - f: fuzzing handle.
-func FuzzParseString(f *testing.F) {
+func FuzzParse(f *testing.F) {
 	f.Add("url=https://example.com/repo.git")
 	f.Add("protocol=https\nhost=example.com\n\n")
 	f.Add("wwwauth[]=Basic realm=\"GitLab\"\ncapability[]=authtype\n")
@@ -51,7 +51,7 @@ func FuzzParseString(f *testing.F) {
 	f.Add("password=a=b=c\ncustom=one\ncustom=two\n")
 
 	f.Fuzz(func(t *testing.T, input string) {
-		request, err := ParseString(input)
+		request, err := Parse(strings.NewReader(input))
 		if err != nil {
 			t.Fatalf("parse: %v", err)
 		}
@@ -165,7 +165,7 @@ func FuzzResponseWrite(f *testing.F) {
 			t.Fatalf("value %q produced %d lines: %q", value, lines, written)
 		}
 
-		request, parseErr := ParseString(written)
+		request, parseErr := Parse(strings.NewReader(written))
 		if parseErr != nil {
 			t.Fatalf("written response does not parse: %v", parseErr)
 		}

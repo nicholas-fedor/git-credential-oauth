@@ -12,11 +12,10 @@ import (
 // NewCommand returns the store command.
 //
 // git calls store after a successful authentication to let helpers persist the
-// credential. This program holds no credential store of its own: the token is
-// written back through the credential.helper chain, and this command exists so
-// gitcredentials(7)'s rule that an unrecognized operation is ignored silently
-// is honored. It must not print anything, because git inherits this program's
-// standard error.
+// credential. This program holds no credential store of its own: git hands the
+// token to every helper in the credential.helper chain, and the storage helper
+// keeps it. This command succeeds without reading its input. It must not print
+// anything, because git inherits this program's standard error.
 //
 // Returns:
 //   - *cobra.Command: the store command.

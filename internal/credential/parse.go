@@ -4,6 +4,8 @@
 package credential
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -27,11 +29,14 @@ const (
 	// deleteByte is the delete control code point.
 	deleteByte = 0x7f
 
-	// carriageReturn terminates a line sent with CRLF endings.
-	carriageReturn = "\r"
+	// lineEnding holds the bytes that end a line sent with LF or CRLF endings.
+	lineEnding = "\r\n"
 )
 
 // Parse reads a git credential request from reader.
+//
+// It returns at the blank line that ends a request, or at the end of the input.
+// It may read past the blank line, and ignores what follows it.
 //
 // A read failure is wrapped and returned. An empty input is a zero request.
 //
@@ -42,34 +47,24 @@ const (
 //   - Request: parsed attributes.
 //   - error: wrapped read failure, or nil.
 func Parse(reader io.Reader) (Request, error) {
-	payload, err := io.ReadAll(reader)
-	if err != nil {
-		return emptyRequest(), fmt.Errorf("read credential request: %w", err)
-	}
-
-	return ParseString(string(payload))
-}
-
-// ParseString parses a git credential request from input.
-//
-// An empty input returns a zero request and a nil error.
-//
-// Parameters:
-//   - input: protocol text.
-//
-// Returns:
-//   - Request: parsed attributes.
-//   - error: nil for string input, including empty input.
-func ParseString(input string) (Request, error) {
-	if input == "" {
-		return emptyRequest(), nil
-	}
-
 	request := emptyRequest()
 	seen := newExplicitFields()
+	lines := bufio.NewReader(reader)
 
-	for line := range strings.SplitSeq(input, "\n") {
-		applyLine(&request, &seen, strings.TrimRight(line, carriageReturn))
+	for done := false; !done; {
+		line, err := lines.ReadString('\n')
+		ended := errors.Is(err, io.EOF)
+
+		if err != nil && !ended {
+			return emptyRequest(), fmt.Errorf("read credential request: %w", err)
+		}
+
+		line = strings.TrimRight(line, lineEnding)
+		applyLine(&request, &seen, line)
+
+		// The sender may keep the pipe open after the blank line, so the end of
+		// the input cannot be the only end of a request.
+		done = ended || line == ""
 	}
 
 	expandURL(&request, seen)
@@ -96,7 +91,7 @@ func newExplicitFields() explicitFields {
 // Parameters:
 //   - request: request being filled.
 //   - seen: component keys already present.
-//   - line: one protocol line without a trailing carriage return.
+//   - line: one protocol line without its line ending.
 func applyLine(request *Request, seen *explicitFields, line string) {
 	key, value, ok := strings.Cut(line, "=")
 	if !ok {

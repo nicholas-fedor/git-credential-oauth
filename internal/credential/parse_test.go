@@ -5,12 +5,14 @@ package credential
 
 import (
 	"errors"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
-// parseCase is one ParseString expectation.
+// parseCase is one Parse expectation.
 type parseCase struct {
 	name  string
 	input string
@@ -89,31 +91,22 @@ func (writer errWriter) Write([]byte) (int, error) {
 	return 0, writer.err
 }
 
-// TestParseString covers protocol line parsing.
-func TestParseString(t *testing.T) {
+// TestParse covers protocol line parsing.
+func TestParse(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range parseCases() {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := ParseString(tt.input)
+			got, err := Parse(strings.NewReader(tt.input))
 			noError(t, err)
 			same(t, tt.want, got)
 		})
 	}
 }
 
-// TestParseStringEmpty returns a zero request and a nil error.
-func TestParseStringEmpty(t *testing.T) {
-	t.Parallel()
-
-	got, err := ParseString("")
-	noError(t, err)
-	same(t, emptyRequest(), got)
-}
-
-// TestParseEmptyReader matches ParseString on empty input.
+// TestParseEmptyReader checks an empty input is a zero request.
 func TestParseEmptyReader(t *testing.T) {
 	t.Parallel()
 
@@ -131,22 +124,43 @@ func TestParseReaderError(t *testing.T) {
 	errorIs(t, err, sentinel)
 }
 
-// TestParseMatchesParseString agrees on carriage-return input.
-func TestParseMatchesParseString(t *testing.T) {
+// TestParseStopsAtTheBlankLine checks a request ends at its blank line while the
+// sender keeps the pipe open.
+func TestParseStopsAtTheBlankLine(t *testing.T) {
 	t.Parallel()
 
-	const input = "protocol=https\r\nhost=example.com\r\n"
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "LF", input: "protocol=https\n\n"},
+		{name: "CRLF", input: "protocol=https\r\n\r\n"},
+		{name: "text after the blank line", input: "protocol=https\n\nprotocol=http\n"},
+	}
 
-	fromString, err := ParseString(input)
-	noError(t, err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	fromReader, err := Parse(strings.NewReader(input))
-	noError(t, err)
-	same(t, fromString, fromReader)
+			synctest.Test(t, func(t *testing.T) {
+				reader, writer := io.Pipe()
+
+				go func() {
+					_, _ = io.WriteString(writer, tt.input)
+				}()
+
+				// A read that waits for the end of the input deadlocks here, which
+				// fails the test.
+				got, err := Parse(reader)
+				noError(t, err)
+				same(t, req(func(request *Request) { request.Protocol = httpsProtocol }), got)
+			})
+		})
+	}
 }
 
-// TestParseStringRoundTrip keeps typed fields stable after emit.
-func TestParseStringRoundTrip(t *testing.T) {
+// TestParseRoundTrip keeps typed fields stable after emit.
+func TestParseRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	const fixture = "capability[]=authtype\n" +
@@ -163,10 +177,10 @@ func TestParseStringRoundTrip(t *testing.T) {
 		"state[]=one\n" +
 		"state[]=two\n"
 
-	first, err := ParseString(fixture)
+	first, err := Parse(strings.NewReader(fixture))
 	noError(t, err)
 
-	second, err := ParseString(responseFromRequest(first).String())
+	second, err := Parse(strings.NewReader(responseFromRequest(first).String()))
 	noError(t, err)
 	same(t, first.Protocol, second.Protocol)
 	same(t, first.Host, second.Host)
@@ -180,7 +194,7 @@ func TestParseStringRoundTrip(t *testing.T) {
 	same(t, first.Extra, second.Extra)
 }
 
-// parseCases returns the table for TestParseString.
+// parseCases returns the table for TestParse.
 //
 // Returns:
 //   - []parseCase: protocol parsing cases.
