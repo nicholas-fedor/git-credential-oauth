@@ -4,6 +4,7 @@
 package cmd
 
 import (
+	"context"
 	"io"
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/cmd/get"
@@ -23,6 +24,17 @@ type DebugGate interface {
 	Set(enabled bool)
 }
 
+// Logger records diagnostics about the command line.
+type Logger interface {
+	// Debug records a debug event.
+	//
+	// Parameters:
+	//   - ctx: cancellation and request scope.
+	//   - msg: static message.
+	//   - args: key-value pairs.
+	Debug(ctx context.Context, msg string, args ...any)
+}
+
 // Dependencies are the process inputs the command tree needs.
 //
 // The two service fields are contracts declared by the command packages that
@@ -35,6 +47,7 @@ type Dependencies struct {
 	Stdout io.Writer
 	Stderr io.Writer
 	Debug  DebugGate
+	Log    Logger
 	// Version is the version string the version command reports.
 	Version string
 }

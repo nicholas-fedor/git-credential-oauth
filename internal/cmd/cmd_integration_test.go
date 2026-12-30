@@ -11,12 +11,15 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/cmd"
 	cmdget "github.com/nicholas-fedor/git-credential-oauth/internal/cmd/get"
 	mockGet "github.com/nicholas-fedor/git-credential-oauth/internal/cmd/get/mocks"
 	mockHelper "github.com/nicholas-fedor/git-credential-oauth/internal/cmd/helper/mocks"
+	mockCmd "github.com/nicholas-fedor/git-credential-oauth/internal/cmd/mocks"
 )
 
 func TestNewRootCapability(t *testing.T) {
@@ -90,7 +93,7 @@ func TestNewRootSilence(t *testing.T) {
 // TestNewRootStoreEraseAreSilent covers the operations git calls but this
 // program does not implement.
 //
-// gitcredentials(7) requires an unrecognized operation to be ignored
+// gitcredentials(7) requires a helper to ignore an operation it does not support
 // silently, and git inherits this program's standard error, so any output here
 // would appear in the user's terminal on every authenticated push.
 func TestNewRootStoreEraseAreSilent(t *testing.T) {
@@ -116,18 +119,64 @@ func TestNewRootStoreEraseAreSilent(t *testing.T) {
 	}
 }
 
-// TestNewRootUnknownOperationStillFails checks the added commands did not
-// swallow genuine mistakes.
-//
-// Only the operations git actually sends are ignored; a typo must still
-// surface as an error.
-func TestNewRootUnknownOperationStillFails(t *testing.T) {
+// TestNewRootUnknownOperation checks an operation from Git is ignored, and a
+// mistyped command is not.
+func TestNewRootUnknownOperation(t *testing.T) {
 	t.Parallel()
 
-	_, _, err := execute(t, []string{"aprove"}, "")
-	if err == nil {
-		t.Fatal("Execute() error = nil, want an unknown command error")
+	const (
+		request = "protocol=https\nhost=example.com\n\n"
+		unknown = `unknown command "aprove" for "git-credential-oauth"`
+	)
+
+	tests := []struct {
+		name    string
+		stdin   string
+		wantErr string
+		args    []string
+	}{
+		{name: "from Git", args: []string{"aprove"}, stdin: request, wantErr: ""},
+		{name: "from Git with a flag", args: []string{"--device", "aprove"}, stdin: request, wantErr: ""},
+		{name: "without a request", args: []string{"aprove"}, stdin: "", wantErr: unknown},
+		{name: "with a second argument", args: []string{"aprove", "x"}, stdin: request, wantErr: unknown},
 	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var stdout, stderr bytes.Buffer
+
+			root := newRoot(t, mockGet.NewMockGetter(t), "", strings.NewReader(tt.stdin), &stdout, &stderr)
+			root.SetArgs(tt.args)
+
+			err := root.Execute()
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tt.wantErr)
+			}
+
+			assert.Empty(t, stdout.String())
+			assert.Empty(t, stderr.String())
+		})
+	}
+}
+
+// TestNewRootLogsAnIgnoredOperation checks the verbose log names the operation.
+func TestNewRootLogsAnIgnoredOperation(t *testing.T) {
+	t.Parallel()
+
+	log := mockCmd.NewMockLogger(t)
+	log.EXPECT().Debug(mock.Anything, "ignored unknown operation", []any{"operation", "aprove"}).Once()
+
+	root := cmd.NewRoot(t.Context(), cmd.Dependencies{
+		Stdin: strings.NewReader("protocol=https\n\n"),
+		Log:   log,
+	})
+	root.SetArgs([]string{"aprove"})
+
+	require.NoError(t, root.Execute())
 }
 
 // TestNewRootHelpIsWrittenWhenNoSubcommandGiven covers the bare invocation.
@@ -156,8 +205,6 @@ func execute(t *testing.T, args []string, info string) (string, string, error) {
 	var stdout, stderr bytes.Buffer
 
 	root := newRoot(t, mockGet.NewMockGetter(t), info, failReader{}, &stdout, &stderr)
-	root.SetOut(&stdout)
-	root.SetErr(&stderr)
 	root.SetArgs(args)
 
 	err := root.Execute()
@@ -175,7 +222,7 @@ func newRoot(
 ) *cobra.Command {
 	t.Helper()
 
-	return cmd.NewRoot(t.Context(), cmd.Dependencies{
+	root := cmd.NewRoot(t.Context(), cmd.Dependencies{
 		Get:     getter,
 		Helper:  mockHelper.NewMockHelper(t),
 		Version: info,
@@ -183,4 +230,10 @@ func newRoot(
 		Stdout:  stdout,
 		Stderr:  stderr,
 	})
+
+	// Cobra writes help and errors to the process's streams unless told otherwise.
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+
+	return root
 }
