@@ -621,7 +621,7 @@ func oauthConfig(client forge.Client, redirectURL string) oauth2.Config {
 // Parameters:
 //   - req: git credential request. The refresh token and username are used.
 //   - detected: host classification, which decides the login hint.
-//   - client: client whose PKCE and secret flags are copied.
+//   - client: client that says whether a secret is required.
 //   - overrides: git config values. Only the device endpoint is used.
 //   - opts: device-flow option.
 //
@@ -639,7 +639,6 @@ func oauthInput(
 		AuthOptions:          loginHint(req.Username, detected.Kind),
 		Device:               opts.Device,
 		DeviceHostConfigured: namedHost(overrides.DeviceAuthURL) != "",
-		PKCE:                 client.PKCE,
 		SecretRequired:       client.SecretRequired,
 	}
 }

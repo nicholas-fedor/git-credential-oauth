@@ -280,7 +280,6 @@ func TestResolveCompletesABuiltInHostFromOverrides(t *testing.T) {
 		RefreshToken:   "refresh",
 		AuthOptions:    []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("login", "octocat")},
 		Device:         true,
-		PKCE:           true,
 		SecretRequired: true,
 	}, got.Input)
 	assert.Equal(t, DefaultExpiryMargin, got.Margin)

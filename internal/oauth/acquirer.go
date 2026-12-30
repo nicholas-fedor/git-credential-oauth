@@ -33,11 +33,6 @@ type Input struct {
 	// The sign-in page may then be on another host, and any code is accepted.
 	DeviceHostConfigured bool
 
-	// PKCE is informational.
-	//
-	// The authorization-code grant always uses S256, regardless of this field.
-	PKCE bool
-
 	// SecretRequired reports that the provider refuses the authorization-code
 	// grant without a client secret.
 	//

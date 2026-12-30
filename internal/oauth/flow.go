@@ -41,7 +41,6 @@ func (a *ConfigAcquirer) Acquire(
 		"refresh", in.RefreshToken != "",
 		"device", in.Device,
 		"device_flow", cfg.Endpoint.DeviceAuthURL != "",
-		"pkce", in.PKCE,
 	)
 
 	if in.RefreshToken != "" {

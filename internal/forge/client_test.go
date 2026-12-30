@@ -141,14 +141,13 @@ func TestCloneClientIsolatesScopes(t *testing.T) {
 // TestNewClientShipsNoSecret checks the constructor cannot carry one.
 //
 // A secret may only come from the operator's Git config, so every client this
-// package builds starts without one, with PKCE on and the family's scopes.
+// package builds starts without one and with the family's scopes.
 func TestNewClientShipsNoSecret(t *testing.T) {
 	t.Parallel()
 
 	client := newClient("git.example.com", KindGitLab, oauth2.Endpoint{})
 
 	assert.Empty(t, client.ClientSecret)
-	assert.True(t, client.PKCE)
 	assert.Equal(t, KindGitLab.profile().scopes, client.Scopes)
 
 	client.Scopes[0] = "changed"

@@ -53,7 +53,6 @@ func TestAcquireCodeGrant(t *testing.T) {
 
 	token, err := acq.Acquire(t.Context(), oauthConfig(server), oauth.Input{
 		AuthOptions: []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("login", "octocat")},
-		PKCE:        true,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "access-1", token.AccessToken)

@@ -91,22 +91,6 @@ func TestNewShipsNoApplicationOfItsOwn(t *testing.T) {
 	}
 }
 
-// TestNewEnablesPKCEForEveryHost checks the S256 requirement holds broadly.
-//
-// This is a public client with no secret to protect, so RFC 9700 section 2.1.1
-// requires PKCE on every host rather than only the self-hosted ones.
-func TestNewEnablesPKCEForEveryHost(t *testing.T) {
-	t.Parallel()
-
-	table := New()
-
-	for _, host := range table.Hosts() {
-		client, ok := table.Lookup(host)
-		require.True(t, ok)
-		assert.True(t, client.PKCE, "host %q must use PKCE", host)
-	}
-}
-
 // TestLookupComparesServers checks every spelling of one server is found, and
 // that a name resembling a registered one is not.
 //

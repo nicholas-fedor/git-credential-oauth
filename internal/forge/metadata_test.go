@@ -77,7 +77,6 @@ func TestDiscoverReadsAPublishedDocument(t *testing.T) {
 	assert.Equal(t, "https://"+host+"/oauth/token", meta.TokenEndpoint)
 	assert.Equal(t, "https://"+host+"/oauth/device", meta.DeviceAuthorizationEndpoint)
 	assert.True(t, meta.supportsDeviceGrant(), "device grant advertised")
-	assert.True(t, meta.SupportsPKCES256(), "S256 advertised")
 }
 
 // TestDiscoverRejectsADuplicatedEndpoint is why this uses encoding/json/v2.
@@ -257,41 +256,15 @@ func TestDiscoverHonorsCancellation(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestSupportsPKCES256DefaultsToTrue covers the missing list.
-//
-// RFC 6749 does not make code_challenge_methods_supported mandatory, so a
-// document that omits it is not refusing S256.
-func TestSupportsPKCES256DefaultsToTrue(t *testing.T) {
-	t.Parallel()
-
-	assert.True(t, Metadata{}.SupportsPKCES256())
-	assert.True(t, Metadata{
-		CodeChallengeMethodsSupported: []string{},
-	}.SupportsPKCES256())
-}
-
-// TestSupportsPKCES256RejectsPlainOnly covers a provider that cannot take S256.
-func TestSupportsPKCES256RejectsPlainOnly(t *testing.T) {
-	t.Parallel()
-
-	meta := Metadata{CodeChallengeMethodsSupported: []string{"plain"}}
-
-	assert.False(t, meta.SupportsPKCES256(), "this client only sends S256")
-	assert.True(t, Metadata{
-		CodeChallengeMethodsSupported: []string{"plain", "S256"},
-	}.SupportsPKCES256())
-}
-
 // TestFromMetadataUsesPublishedEndpoints is the point of the feature.
 func TestFromMetadataUsesPublishedEndpoints(t *testing.T) {
 	t.Parallel()
 
 	meta := Metadata{
-		Issuer:                        "https://git.example.com",
-		AuthorizationEndpoint:         "https://git.example.com/custom/authorize",
-		TokenEndpoint:                 "https://git.example.com/custom/token",
-		DeviceAuthorizationEndpoint:   "https://git.example.com/custom/device",
-		CodeChallengeMethodsSupported: []string{"S256"},
+		Issuer:                      "https://git.example.com",
+		AuthorizationEndpoint:       "https://git.example.com/custom/authorize",
+		TokenEndpoint:               "https://git.example.com/custom/token",
+		DeviceAuthorizationEndpoint: "https://git.example.com/custom/device",
 	}
 
 	client, err := FromMetadata(KindGitLab, "git.example.com", meta)
@@ -300,7 +273,6 @@ func TestFromMetadataUsesPublishedEndpoints(t *testing.T) {
 	assert.Equal(t, "https://git.example.com/custom/authorize", client.Endpoint.AuthURL)
 	assert.Equal(t, "https://git.example.com/custom/token", client.Endpoint.TokenURL)
 	assert.Equal(t, "https://git.example.com/custom/device", client.Endpoint.DeviceAuthURL)
-	assert.True(t, client.PKCE)
 }
 
 // TestFromMetadataRejectsEndpointsOnAnotherHost covers the mix-up attack, for
@@ -386,25 +358,6 @@ func TestFromMetadataIgnoresTheDefaultPort(t *testing.T) {
 		})
 		require.NoError(t, err)
 	}
-}
-
-// TestFromMetadataDisablesPKCEWhenUnsupported covers the capability check.
-//
-// This client always sends an S256 challenge. A provider that lists only plain
-// would reject it, so following such a document is worse than ignoring it.
-func TestFromMetadataDisablesPKCEWhenUnsupported(t *testing.T) {
-	t.Parallel()
-
-	meta := Metadata{
-		Issuer:                        "https://git.example.com",
-		AuthorizationEndpoint:         "https://git.example.com/authorize",
-		TokenEndpoint:                 "https://git.example.com/token",
-		CodeChallengeMethodsSupported: []string{"plain"},
-	}
-
-	client, err := FromMetadata(KindGitea, "git.example.com", meta)
-	require.NoError(t, err)
-	assert.False(t, client.PKCE, "a provider that cannot take S256")
 }
 
 // TestFromMetadataNeedsBothEndpoints covers an incomplete document.

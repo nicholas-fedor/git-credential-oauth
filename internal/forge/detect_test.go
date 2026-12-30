@@ -253,7 +253,6 @@ func TestDeriveSelfHosted(t *testing.T) {
 			assert.Equal(t, tt.clientID, client.ClientID)
 			assert.Empty(t, client.ClientSecret, "this program carries no secret")
 			assert.Equal(t, tt.kind.profile().scopes, client.Scopes)
-			assert.True(t, client.PKCE, "PKCE is mandatory for a public client")
 		})
 	}
 }
