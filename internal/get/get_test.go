@@ -590,6 +590,41 @@ func TestGetLogsWhyMetadataWasIgnored(t *testing.T) {
 	assert.Contains(t, log.debugs[0], context.Canceled.Error())
 }
 
+// TestGetLogsFindingsWhenAnEndpointIsBad checks a rejected endpoint does not
+// hide what else was learned about the request.
+func TestGetLogsFindingsWhenAnEndpointIsBad(t *testing.T) {
+	t.Parallel()
+
+	const (
+		host     = "gitea.example.invalid"
+		tokenURL = "http://" + host + "/oauth/token"
+	)
+
+	log := &recordingLogger{}
+	svc := Service{Deps: Deps{
+		Config: &fakeConfig{
+			values: map[string]string{
+				keyTokenURL:     tokenURL,
+				keyExpiryMargin: "soon",
+				keyScopes:       "read_repository",
+			},
+			scoped: map[string]string{keyTokenURL: tokenURL},
+		},
+		Forges: forge.New(),
+		Log:    log,
+	}}
+
+	_, err := svc.Get(canceledContext(t), credential.Request{Host: host}, Options{})
+	require.ErrorIs(t, err, errInsecureEndpoint)
+
+	require.Len(t, log.warnings, 2)
+	assert.Contains(t, log.warnings[0], "soon")
+	assert.Contains(t, log.warnings[1], "read_repository")
+	require.Len(t, log.debugs, 1)
+	assert.Contains(t, log.debugs[0], host)
+	assert.Contains(t, log.debugs[0], context.Canceled.Error())
+}
+
 // TestNowUsesTheInjectedClock covers both clock sources.
 func TestNowUsesTheInjectedClock(t *testing.T) {
 	t.Parallel()

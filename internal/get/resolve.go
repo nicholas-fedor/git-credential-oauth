@@ -138,12 +138,13 @@ func resolve(
 	resolved, err := resolveClient(
 		ctx, reg, detected, req.Host, gitURL, overrides,
 	)
+	partial := newResolution(detected, resolved, gitURL, overrides)
+
 	if err != nil {
-		return resolution{}, err
+		return partial, err
 	}
 
 	client := resolved.Client
-	partial := newResolution(detected, resolved, gitURL, overrides)
 
 	missing := client.MissingKeys(gitURL)
 	if len(missing) > 0 {
@@ -175,7 +176,8 @@ func resolve(
 //
 // Returns:
 //   - resolvedClient: forge client with every applied change, its redirect, and
-//     why published metadata was not used.
+//     why published metadata was not used. A bad configured endpoint leaves the
+//     redirect and the configured endpoints out.
 //   - error: derive failure or a bad configured endpoint.
 func resolveClient(
 	ctx context.Context,
@@ -199,25 +201,25 @@ func resolveClient(
 	}
 
 	overridden, err := applyOverrides(client, gitURL, overrides)
-	if err != nil {
-		return resolvedClient{}, err
+	resolved := resolvedClient{
+		MetadataErr: metadataErr,
+		RedirectURL: overridden.RedirectURL,
+		Client:      overridden.Client,
 	}
 
-	client = overridden.Client
+	if err != nil {
+		return resolved, err
+	}
 
 	// The forge's rule covers its own token endpoint. A host that is only named
 	// like the forge can have another one, which may need no secret. An empty one
 	// names no other server.
-	tokenURL := client.Endpoint.TokenURL
+	tokenURL := resolved.Client.Endpoint.TokenURL
 	if tokenURL != "" && !sameEndpoint(tokenURL, forgeTokenURL) {
-		client.SecretRequired = false
+		resolved.Client.SecretRequired = false
 	}
 
-	return resolvedClient{
-		MetadataErr: metadataErr,
-		RedirectURL: overridden.RedirectURL,
-		Client:      client,
-	}, nil
+	return resolved, nil
 }
 
 // newResolution collects the findings resolve reports on every path.
@@ -375,7 +377,8 @@ func discoverEndpoints(
 //   - overrides: git config values. Unset keys are ignored.
 //
 // Returns:
-//   - applied: updated client and redirect URL.
+//   - applied: updated client and redirect URL. After an error, the client
+//     without the endpoint overrides.
 //   - error: an endpoint URL could not be resolved.
 func applyOverrides(
 	client forge.Client,
@@ -396,9 +399,9 @@ func applyOverrides(
 		updated.Scopes = strings.Fields(overrides.Scopes)
 	}
 
-	updated, err := applyEndpointOverrides(updated, gitURL, overrides)
+	withEndpoints, err := applyEndpointOverrides(updated, gitURL, overrides)
 	if err != nil {
-		return applied{}, err
+		return applied{Client: updated, RedirectURL: ""}, err
 	}
 
 	redirect := ""
@@ -406,7 +409,7 @@ func applyOverrides(
 		redirect = overrides.RedirectURL
 	}
 
-	return applied{Client: updated, RedirectURL: redirect}, nil
+	return applied{Client: withEndpoints, RedirectURL: redirect}, nil
 }
 
 // applyEndpointOverrides resolves found endpoint URLs against gitURL.
