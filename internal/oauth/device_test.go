@@ -6,12 +6,20 @@ package oauth
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"io"
+	"log"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -27,42 +35,49 @@ type countingPrompter struct {
 	calls int
 }
 
+// warningLogger records the arguments of each warning.
+type warningLogger struct {
+	nopLogger
+
+	args []string
+}
+
 // pollServer is a token endpoint that records each poll.
 type pollServer struct {
-	// last is the time of the newest token request.
-	last time.Time
-
-	// form has the parameters of the newest token request.
-	form url.Values
-
-	// outcome is the error code after the approval. An empty code means a token.
-	outcome string
-
-	// refusal is the error code for a poll without the client ID in an accepted
-	// place. An empty code stands for a server that sends none.
-	refusal string
-
-	// accepts are the places where the server looks for the client ID.
-	accepts []string
-
-	// polls has the place and the wait of every token request.
-	polls []string
-
-	// status is the HTTP status of a refusal. Zero means 400.
-	status int
-
-	// throttled is the number of polls left that get slow_down.
+	last      time.Time
+	form      url.Values
+	lost      map[int]string
+	outcome   string
+	refusal   string
+	accepts   []string
+	polls     []string
+	status    int
 	throttled int
-
-	// pending is the number of polls left until the approval.
-	pending int
+	pending   int
 }
+
+// Ways for a poll to end without a complete answer.
+const (
+	// lossClosed closes the connection before the answer.
+	lossClosed = "closed"
+
+	// lossCut closes the connection inside the answer.
+	lossCut = "cut"
+
+	// lossSilent keeps the connection open and sends nothing.
+	lossSilent = "silent"
+)
 
 // PromptDevice counts the call.
 func (p *countingPrompter) PromptDevice(context.Context, string, string, string) error {
 	p.calls++
 
 	return p.err
+}
+
+// Warn records args.
+func (l *warningLogger) Warn(_ context.Context, _ string, args ...any) {
+	l.args = append(l.args, fmt.Sprint(args...))
 }
 
 // ServeHTTP answers a poll.
@@ -75,6 +90,20 @@ func (s *pollServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	wait := time.Since(s.last)
 	s.last = time.Now()
 	s.polls = append(s.polls, place+" after "+wait.String())
+
+	switch s.lost[len(s.polls)] {
+	case lossClosed:
+		panic(http.ErrAbortHandler)
+	case lossCut:
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte(`{"access_token":`))
+
+		return
+	case lossSilent:
+		<-r.Context().Done()
+
+		return
+	}
 
 	status := http.StatusBadRequest
 
@@ -118,7 +147,7 @@ func pollFor(
 	server.last = time.Now()
 	cfg.Endpoint.TokenURL = "https://git.example.com/token"
 
-	return pollDevice(withDoer(t.Context(), httptest.NewTestServer(t, server).Client()), cfg, &auth)
+	return pollDevice(withDoer(t.Context(), httptest.NewTestServer(t, server).Client()), cfg, &auth, nopLogger{})
 }
 
 // TestAcquireDeviceRefusesAnUnsupportedForge checks nothing is sent.
@@ -289,6 +318,32 @@ func TestPollDeviceSendsOneRequestPerInterval(t *testing.T) {
 			want:    []string{"body after 5s", "body after 5s", "body after 5s"},
 			wantErr: "unauthorized_client",
 		},
+		"connection is lost in every way": {
+			server: pollServer{
+				accepts: []string{placeBody},
+				lost:    map[int]string{1: lossClosed, 2: lossCut, 3: lossSilent},
+			},
+			// The third poll takes two minutes to time out.
+			want: []string{
+				"body after 5s", "body after 10s", "body after 20s", "body after 2m40s", "body after 5s",
+				"body after 5s",
+			},
+		},
+		"connection is lost after a slow_down": {
+			server: pollServer{accepts: []string{placeBody}, throttled: 1, lost: map[int]string{2: lossClosed}},
+			want: []string{
+				"body after 5s", "body after 10s", "body after 20s", "body after 10s", "body after 10s",
+			},
+		},
+		"token is lost and the code is used up": {
+			server: pollServer{
+				accepts: []string{placeBody}, lost: map[int]string{3: lossClosed}, outcome: "invalid_grant",
+			},
+			want: []string{
+				"body after 5s", "body after 5s", "body after 5s", "body after 10s",
+			},
+			wantErr: "an earlier request lost its connection",
+		},
 		"server knows the client in the header and then refuses it": {
 			server: pollServer{
 				accepts: []string{placeHeader}, refusal: "invalid_client", outcome: "unauthorized_client",
@@ -309,7 +364,7 @@ func TestPollDeviceSendsOneRequestPerInterval(t *testing.T) {
 				token, err := pollFor(t, &server, oauth2.Config{ClientID: "id"}, oauth2.DeviceAuthResponse{
 					Interval: 5,
 					// The expiry ends a loop that does not stop by itself.
-					Expiry: time.Now().Add(time.Minute),
+					Expiry: time.Now().Add(5 * time.Minute),
 				})
 				assert.Equal(t, tt.want, server.polls)
 
@@ -365,7 +420,7 @@ func TestPollDeviceOpensAConnectionPerPoll(t *testing.T) {
 
 		_, err := pollDevice(withDoer(ctx, server.Client()), oauth2.Config{
 			Endpoint: oauth2.Endpoint{TokenURL: "https://git.example.com/token"},
-		}, &oauth2.DeviceAuthResponse{Interval: 5})
+		}, &oauth2.DeviceAuthResponse{Interval: 5}, nopLogger{})
 		require.NoError(t, err)
 		assert.Equal(t, []bool{false, false, false}, reused)
 	})
@@ -416,6 +471,225 @@ func TestPollDeviceEndsWhenTheCodeExpires(t *testing.T) {
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 		assert.Equal(t, []string{"body after 5s", "body after 5s"}, server.polls)
 	})
+}
+
+// TestPollDeviceNamesALostConnectionWhenTheCodeExpires checks that a server out
+// of reach until the end is not reported as an expired code alone.
+func TestPollDeviceNamesALostConnectionWhenTheCodeExpires(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		server := &pollServer{lost: map[int]string{1: lossClosed, 2: lossClosed, 3: lossClosed}}
+
+		_, err := pollFor(t, server, oauth2.Config{}, oauth2.DeviceAuthResponse{
+			Interval: 5,
+			Expiry:   time.Now().Add(time.Minute),
+		})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.ErrorIs(t, err, io.EOF)
+		assert.Equal(t, []string{"body after 5s", "body after 10s", "body after 20s"}, server.polls)
+	})
+}
+
+// TestPollDeviceNamesALostConnectionAfterASlowDown checks that a rate limit does
+// not hide a token that may have been lost before it.
+func TestPollDeviceNamesALostConnectionAfterASlowDown(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		server := &pollServer{
+			accepts:   []string{placeBody},
+			lost:      map[int]string{1: lossClosed},
+			throttled: 1,
+			outcome:   "invalid_grant",
+		}
+
+		_, err := pollFor(t, server, oauth2.Config{}, oauth2.DeviceAuthResponse{Interval: 5})
+		require.ErrorContains(t, err, "invalid_grant")
+		require.ErrorContains(t, err, "an earlier request lost its connection")
+		assert.Equal(t, []string{"body after 5s", "body after 10s", "body after 10s"}, server.polls)
+	})
+}
+
+// TestPollDeviceLogsALostConnection checks that the cause is logged before the
+// polling ends.
+func TestPollDeviceLogsALostConnection(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		server := &pollServer{accepts: []string{placeBody}, lost: map[int]string{1: lossClosed}}
+		client := httptest.NewTestServer(t, server).Client()
+		logged := &warningLogger{}
+
+		_, err := pollDevice(withDoer(t.Context(), client), oauth2.Config{
+			Endpoint: oauth2.Endpoint{TokenURL: "https://git.example.com/token"},
+		}, &oauth2.DeviceAuthResponse{Interval: 5}, logged)
+		require.NoError(t, err)
+		require.Len(t, logged.args, 1)
+		assert.Contains(t, logged.args[0], "EOF")
+	})
+}
+
+// TestPollDeviceEndsDuringARequest checks that a request cut short by the expiry
+// is not reported as a lost connection.
+func TestPollDeviceEndsDuringARequest(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		server := &pollServer{lost: map[int]string{1: lossSilent}}
+
+		_, err := pollFor(t, server, oauth2.Config{}, oauth2.DeviceAuthResponse{
+			Interval: 5,
+			Expiry:   time.Now().Add(time.Minute),
+		})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.NotContains(t, err.Error(), "lost its connection")
+	})
+}
+
+// TestPollDeviceEndsWithoutAnExpiry checks the limit of 15 minutes for a server
+// that does not say when the code expires.
+func TestPollDeviceEndsWithoutAnExpiry(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		server := &pollServer{accepts: []string{placeBody}, pending: 9}
+
+		_, err := pollFor(t, server, oauth2.Config{}, oauth2.DeviceAuthResponse{Interval: 420})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Equal(t, 15*time.Minute, time.Since(start))
+		assert.Equal(t, []string{"body after 7m0s", "body after 7m0s"}, server.polls)
+	})
+}
+
+// TestDevicePollLimitsTheWaitAfterLosses checks that a long outage does not make
+// the wait outlast the code.
+func TestDevicePollLimitsTheWaitAfterLosses(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		interval int64
+		want     time.Duration
+	}{
+		"short interval":            {interval: 5, want: time.Minute},
+		"interval above one minute": {interval: 90, want: 90 * time.Second},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			poll := newDevicePoll(oauth2.Config{}, &oauth2.DeviceAuthResponse{Interval: tt.interval}, nopLogger{})
+
+			for range 10 {
+				require.NoError(t, poll.adjust(t.Context(), noAnswerError{cause: io.EOF}))
+			}
+
+			assert.Equal(t, tt.want, poll.wait)
+		})
+	}
+}
+
+// TestConnectionLost covers the failures that polling outlasts and those that
+// end it.
+func TestConnectionLost(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		err  error
+		want bool
+	}{
+		"no answer":        {err: noAnswerError{cause: errStub}, want: true},
+		"refused redirect": {err: errStub},
+		"malformed redirect": {
+			err: noAnswerError{cause: errors.New("failed to parse Location header")},
+		},
+		"malformed redirect from a Doer": {
+			err: noAnswerError{cause: fmt.Errorf("do request: %w", &url.Error{
+				Op: "Post", URL: "https://git.example.com/token",
+				Err: errors.New("failed to parse Location header"),
+			})},
+		},
+		"refused handshake from a Doer": {
+			err: noAnswerError{cause: fmt.Errorf("do request: %w", errors.New("tls: unsupported version"))},
+		},
+		"certificate": {
+			err: noAnswerError{cause: &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}},
+		},
+		"server with another protocol": {err: noAnswerError{cause: tls.RecordHeaderError{}}},
+		"alert from the server": {
+			err: noAnswerError{cause: &net.OpError{Op: "remote error", Err: errStub}},
+		},
+		"alert from the client": {
+			err: noAnswerError{cause: &net.OpError{Op: "local error", Err: errStub}},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			err := &url.Error{Op: "Post", URL: "https://git.example.com/token", Err: tt.err}
+			assert.Equal(t, tt.want, connectionLost(err))
+		})
+	}
+}
+
+// TestConnectionLostRefusesARealAnswer checks the errors that net/http returns for
+// a failed handshake and for a redirect to an address that is not valid.
+func TestConnectionLostRefusesARealAnswer(t *testing.T) {
+	t.Parallel()
+
+	untrusted := httptest.NewUnstartedServer(http.NotFoundHandler())
+	untrusted.Config.ErrorLog = log.New(io.Discard, "", 0)
+	untrusted.StartTLS()
+	t.Cleanup(untrusted.Close)
+
+	plain := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(plain.Close)
+
+	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "https://[")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirecting.Close)
+
+	outdated, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = outdated.Close() })
+
+	go func() {
+		conn, err := outdated.Accept()
+		if err != nil {
+			return
+		}
+
+		defer func() { _ = conn.Close() }()
+
+		// This ServerHello selects TLS 1.0, which the client refuses by itself.
+		hello := append([]byte{22, 3, 1, 0, 42, 2, 0, 0, 38, 3, 1}, make([]byte, 36)...)
+		_, _ = conn.Write(hello)
+		_, _ = io.Copy(io.Discard, conn)
+	}()
+
+	for _, address := range []string{
+		redirecting.URL,
+		"https://" + outdated.Addr().String(),
+		untrusted.URL,
+		strings.Replace(plain.URL, "http:", "https:", 1),
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, address, http.NoBody)
+		require.NoError(t, err)
+
+		resp, err := answerTransport{client: &http.Client{}}.RoundTrip(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+
+		require.Error(t, err)
+		assert.False(t, connectionLost(err), "%v", err)
+	}
 }
 
 // TestCheckDeviceAuth covers each response that is refused.

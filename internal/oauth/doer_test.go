@@ -5,10 +5,13 @@ package oauth
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -17,20 +20,23 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// clientFrom returns the client oauth2 would use for ctx.
+// clientFrom returns the bounded client that sends the requests for ctx.
 //
 // Parameters:
 //   - ctx: context bound by withDoer.
 //
 // Returns:
-//   - *http.Client: client stored in the context.
+//   - *http.Client: client with the timeout and the redirect policy.
 func clientFrom(t *testing.T, ctx context.Context) *http.Client {
 	t.Helper()
 
 	client, ok := ctx.Value(oauth2.HTTPClient).(*http.Client)
 	require.True(t, ok, "no client bound to the context")
 
-	return client
+	transport, ok := client.Transport.(answerTransport)
+	require.True(t, ok, "the answer is not read by the transport")
+
+	return transport.client
 }
 
 // TestWithDoerBoundsAnUnboundedClient is the regression this package guards.
@@ -93,6 +99,7 @@ func TestExchangeCodeRefusesACleartextRedirect(t *testing.T) {
 	}, client, "code", "verifier")
 
 	require.ErrorContains(t, err, "redirect refused")
+	assert.False(t, connectionLost(err), "a refused redirect is an answer")
 	assert.False(t, reached.Load(), "the code was sent in cleartext")
 	assert.Nil(t, client.CheckRedirect, "caller client was mutated")
 }
@@ -139,6 +146,77 @@ func TestRequestTimeoutIsLongEnoughForASlowProvider(t *testing.T) {
 
 	assert.Positive(t, requestTimeout)
 	assert.LessOrEqual(t, requestTimeout, 5*time.Minute, "not long enough to break a slow provider")
+}
+
+// TestAnswerTransportClosesTheBody checks that the body from the server is closed,
+// although the caller gets one in memory.
+func TestAnswerTransportClosesTheBody(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		body    io.Reader
+		wantErr error
+		want    int
+	}{
+		"whole answer":     {body: strings.NewReader("answer"), want: len("answer")},
+		"answer too large": {body: strings.NewReader(strings.Repeat("a", answerLimit+1)), want: answerLimit},
+		"failed read":      {body: iotest.ErrReader(errStub), wantErr: errStub},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			body := &closeRecorder{Reader: tt.body}
+			client := &http.Client{Transport: doerTransport{doer: bodyDoer{body: body}}}
+
+			req, err := http.NewRequestWithContext(
+				t.Context(), http.MethodPost, "https://git.example.com/token", http.NoBody,
+			)
+			require.NoError(t, err)
+
+			resp, err := answerTransport{client: client}.RoundTrip(req)
+			assert.True(t, body.closed)
+
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+
+			defer func() { _ = resp.Body.Close() }()
+
+			answer, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+			assert.Len(t, answer, tt.want)
+		})
+	}
+}
+
+// closeRecorder is a body that records whether it was closed.
+type closeRecorder struct {
+	io.Reader
+
+	closed bool
+}
+
+// Close records the call.
+func (r *closeRecorder) Close() error {
+	r.closed = true
+
+	return nil
+}
+
+// bodyDoer is a Doer that answers with a fixed body.
+type bodyDoer struct {
+	body io.ReadCloser
+}
+
+// Do returns the body without sending anything.
+func (d bodyDoer) Do(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Body: d.body}, nil
 }
 
 // stubDoer is a Doer that is not an [http.Client].
