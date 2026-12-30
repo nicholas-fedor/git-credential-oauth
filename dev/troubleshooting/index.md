@@ -42,7 +42,7 @@ When you report a problem, include `git --version`, `git-credential-oauth versio
 
 ### `Register an OAuth application at …` or `Set Git config key …`
 
-The host has no OAuth application configured, and the helper exited with status 2 before contacting the forge. The message names the registration page and the exact keys for that host. [Forges](/dev/forges/) has the steps.
+The setup for the host is incomplete, and the helper exited with status 2 before starting a sign-in. The message names every key that is still missing. It starts with where to register an application when no client ID is set. [Forges](/dev/forges/) has the steps.
 
 If you already set the keys, check that Git sees them for that URL:
 
