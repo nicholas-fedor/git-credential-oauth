@@ -168,84 +168,80 @@ func TestParseExpiryMarginAcceptsNegative(t *testing.T) {
 	assert.Equal(t, -30*time.Second, margin)
 }
 
-// TestConfigIncomplete covers the completeness check for a client.
-func TestConfigIncomplete(t *testing.T) {
-	t.Parallel()
-
-	complete := forge.Client{
-		Host:     "git.example.com",
-		ClientID: "id",
-		Endpoint: oauth2.Endpoint{
-			AuthURL:  "https://git.example.com/authorize",
-			TokenURL: "https://git.example.com/token",
-		},
-	}
-
-	assert.False(t, configIncomplete(complete))
-
-	noID := complete
-	noID.ClientID = ""
-	assert.True(t, configIncomplete(noID), "a client without an ID is incomplete")
-
-	noAuth := complete
-	noAuth.Endpoint.AuthURL = ""
-	assert.True(t, configIncomplete(noAuth), "a client without an auth URL is incomplete")
-
-	noToken := complete
-	noToken.Endpoint.TokenURL = ""
-	assert.True(t, configIncomplete(noToken), "a client without a token URL is incomplete")
-}
-
-// TestMissingConfigHintRegistersBeforeNamingKeys covers a client with no ID.
+// TestResolveNamesTheMissingKeys pins the whole message for an incomplete setup.
 //
-// No application ships with this program, so a host with no client ID has
-// nothing behind it yet. Naming a key alone would leave a first-time user with
-// no idea where its value comes from.
-func TestMissingConfigHintRegistersBeforeNamingKeys(t *testing.T) {
+// A client without an ID has no application yet, so its message starts with where
+// to register one.
+func TestResolveNamesTheMissingKeys(t *testing.T) {
 	t.Parallel()
 
-	const gitURL = "https://github.com"
-
-	detected := forge.Detected{Host: "github.com", Kind: forge.KindGitHub}
-	client := forge.Client{
-		Host: "github.com",
-		Kind: forge.KindGitHub,
-		Endpoint: oauth2.Endpoint{
-			AuthURL:  "https://github.com/login/oauth/authorize",
-			TokenURL: "https://github.com/login/oauth/access_token",
-		},
-	}
-
-	hint := missingConfigHint(detected, client, gitURL)
-
-	assert.Equal(t, detected.SetupHint(gitURL), hint)
-	assert.Contains(t, hint, "Register an OAuth application")
-	assert.Contains(t, hint, "credential.https://github.com.oauthClientId")
-	assert.Contains(t, hint, "credential.https://github.com.oauthClientSecret")
-}
-
-// TestMissingConfigHintNamesEndpointsOnceAnIDIsSet covers the second step.
-//
-// An operator who has already set a client ID has registered an application,
-// so telling them to register one again would be noise. What they still lack
-// is the endpoints.
-func TestMissingConfigHintNamesEndpointsOnceAnIDIsSet(t *testing.T) {
-	t.Parallel()
-
-	const gitURL = "https://git.example.com"
-
-	detected := forge.Detected{Host: "git.example.com", Kind: forge.KindUnknown}
-	client := forge.Client{Host: "git.example.com", ClientID: "operator-id"}
-
-	hint := missingConfigHint(detected, client, gitURL)
-
-	assert.Equal(
-		t,
-		"Set Git config key credential.https://git.example.com.oauthClientId."+
-			" Also set oauthAuthURL and oauthTokenURL.",
-		hint,
+	const (
+		unknown  = "credential.https://git.example.com."
+		register = "Register an OAuth application on this host with redirect URI http://127.0.0.1."
 	)
-	assert.NotContains(t, hint, "Register")
+
+	tests := map[string]struct {
+		host      string
+		want      string
+		overrides configOverrides
+	}{
+		"nothing is set": {
+			host: "git.example.com",
+			want: register + " Then set Git config keys " + unknown + "oauthClientId, " +
+				unknown + "oauthAuthURL, and " + unknown + "oauthTokenURL.",
+		},
+		"the endpoints are set": {
+			host: "git.example.com",
+			overrides: configOverrides{
+				AuthURL: "/authorize", AuthURLFound: true,
+				TokenURL: "/token", TokenURLFound: true,
+			},
+			want: register + " Then set Git config key " + unknown + "oauthClientId.",
+		},
+		"the client ID is set": {
+			host:      "git.example.com",
+			overrides: configOverrides{ClientID: "id", ClientIDFound: true},
+			want: "Set Git config keys " + unknown + "oauthAuthURL and " +
+				unknown + "oauthTokenURL.",
+		},
+		"one endpoint is missing": {
+			host: "git.example.com",
+			overrides: configOverrides{
+				ClientID: "id", ClientIDFound: true,
+				AuthURL: "/authorize", AuthURLFound: true,
+			},
+			want: "Set Git config key " + unknown + "oauthTokenURL.",
+		},
+		"the token endpoint is empty on GitHub": {
+			host: "github.com",
+			overrides: configOverrides{
+				ClientID: "id", ClientIDFound: true,
+				TokenURL: "", TokenURLFound: true,
+			},
+			want: "Set Git config keys credential.https://github.com.oauthClientSecret and" +
+				" credential.https://github.com.oauthTokenURL.",
+		},
+		"nothing is set on GitHub": {
+			host: "github.com",
+			want: "Register an OAuth application at https://github.com/settings/applications/new" +
+				" with callback URL http://127.0.0.1. Then set Git config keys" +
+				" credential.https://github.com.oauthClientId and" +
+				" credential.https://github.com.oauthClientSecret.",
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := resolve(
+				canceledContext(t), forge.New(), "https://"+tt.host,
+				credential.Request{Host: tt.host}, Options{}, tt.overrides,
+			)
+			require.ErrorIs(t, err, ErrMissingConfig)
+			require.EqualError(t, err, tt.want)
+		})
+	}
 }
 
 // TestIgnoredHint checks the sentence is added only when a key was dropped.
@@ -723,22 +719,13 @@ func TestRemoteURLDoesNotShowTheHost(t *testing.T) {
 	}
 }
 
-// TestEnsureMentionsAppendsOnlyMissingKeys covers the hint suffix.
-func TestEnsureMentionsAppendsOnlyMissingKeys(t *testing.T) {
-	t.Parallel()
-
-	assert.Equal(t, "Set a.", ensureMentions("Set a.", "a"))
-	assert.Equal(t, "Set a. Also set b.", ensureMentions("Set a.", "a", "b"))
-	assert.Equal(t, "Hint. Also set b and c.", ensureMentions("Hint.", "b", "c"))
-}
-
 // TestJoinKeys covers one, two, and more names.
 func TestJoinKeys(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, "a", joinKeys([]string{"a"}))
 	assert.Equal(t, "a and b", joinKeys([]string{"a", "b"}))
-	assert.Equal(t, "a, b, c", joinKeys([]string{"a", "b", "c"}))
+	assert.Equal(t, "a, b, and c", joinKeys([]string{"a", "b", "c"}))
 	assert.Empty(t, joinKeys(nil))
 }
 

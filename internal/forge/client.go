@@ -86,6 +86,48 @@ var (
 	errForeignEndpoint = errors.New("published endpoint is on another host")
 )
 
+// MissingKeys names the Git config keys that a sign-in still needs.
+//
+// A missing secret alone leaves the client usable, because the device grant needs
+// none. It is named beside other keys when the forge requires it, or when the
+// application is yet to be registered and comes with one.
+//
+// Parameters:
+//   - gitURL: Git remote URL used as the credential section, such as
+//     https://gitlab.example.com.
+//
+// Returns:
+//   - []string: full key names, or nil when a sign-in can start.
+func (c Client) MissingKeys(gitURL string) []string {
+	if c.ClientID != "" && c.Endpoint.AuthURL != "" && c.Endpoint.TokenURL != "" {
+		return nil
+	}
+
+	unregistered := c.ClientID == ""
+	needsSecret := c.SecretRequired ||
+		unregistered && c.Kind.profile().secret != secretNone
+
+	settings := []struct {
+		name    string
+		missing bool
+	}{
+		{name: keyOAuthClientID, missing: unregistered},
+		{name: keyOAuthClientSecret, missing: needsSecret && c.ClientSecret == ""},
+		{name: keyOAuthAuthURL, missing: c.Endpoint.AuthURL == ""},
+		{name: keyOAuthTokenURL, missing: c.Endpoint.TokenURL == ""},
+	}
+
+	var keys []string
+
+	for _, setting := range settings {
+		if setting.missing {
+			keys = append(keys, credentialKey(gitURL, setting.name))
+		}
+	}
+
+	return keys
+}
+
 // RefusalHint returns operator instructions when the server refuses a sign-in.
 //
 // Only a refusal over changed scopes has a fix to name. Forgejo, and Gitea

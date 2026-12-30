@@ -9,38 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// TestConfigKeyHintForEveryShape pins the three sentence shapes.
-func TestConfigKeyHintForEveryShape(t *testing.T) {
-	t.Parallel()
-
-	const gitURL = "https://git.example.com"
-
-	tests := []struct {
-		want string
-		kind Kind
-	}{
-		{
-			kind: KindGitLab,
-			want: "Set Git config key credential.https://git.example.com.oauthClientId.",
-		},
-		{
-			kind: KindBitbucket,
-			want: "Set Git config keys credential.https://git.example.com.oauthClientId" +
-				" and credential.https://git.example.com.oauthClientSecret.",
-		},
-		{
-			kind: KindGitea,
-			want: "Set Git config keys credential.https://git.example.com.oauthClientId," +
-				" credential.https://git.example.com.oauthAuthURL," +
-				" and credential.https://git.example.com.oauthTokenURL.",
-		},
-	}
-
-	for _, tt := range tests {
-		assert.Equal(t, tt.want, Detected{Kind: tt.kind}.ConfigKeyHint(gitURL), "kind %s", tt.kind)
-	}
-}
-
 // TestSecretHintNamesOnlyTheSecretKey checks the hint leaves out the client ID,
 // which is already set when the secret is found missing.
 func TestSecretHintNamesOnlyTheSecretKey(t *testing.T) {
@@ -71,7 +39,7 @@ func TestCredentialKeyKeepsThePortAndPath(t *testing.T) {
 func TestRegistrationHintUsesTheRequestedEnterpriseHost(t *testing.T) {
 	t.Parallel()
 
-	hint := Detected{Host: "github.example.com", Kind: KindGitHubEnterprise}.registrationHint()
+	hint := Detected{Host: "github.example.com", Kind: KindGitHubEnterprise}.RegistrationHint()
 
 	assert.Contains(t, hint, "https://github.example.com/settings/applications/new")
 	assert.NotContains(t, hint, "https://github.com/")

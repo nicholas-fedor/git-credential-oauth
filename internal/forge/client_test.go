@@ -325,3 +325,108 @@ func TestFromMetadataFindsTheDeviceEndpoint(t *testing.T) {
 		})
 	}
 }
+
+// TestMissingKeys checks that every missing key is named and no key that is set.
+func TestMissingKeys(t *testing.T) {
+	t.Parallel()
+
+	const (
+		gitURL = "https://git.example.com:8443"
+		prefix = "credential." + gitURL + "."
+	)
+
+	endpoint := oauth2.Endpoint{
+		AuthURL:  gitURL + "/authorize",
+		TokenURL: gitURL + "/token",
+	}
+
+	tests := map[string]struct {
+		change func(*Client)
+		want   []string
+		kind   Kind
+	}{
+		"nothing is set on an unknown host": {
+			change: func(c *Client) { c.Endpoint = oauth2.Endpoint{} },
+			want:   []string{"oauthClientId", "oauthAuthURL", "oauthTokenURL"},
+		},
+		"only the client ID is set on an unknown host": {
+			change: func(c *Client) {
+				c.ClientID = "id"
+				c.Endpoint = oauth2.Endpoint{}
+			},
+			want: []string{"oauthAuthURL", "oauthTokenURL"},
+		},
+		"only the token endpoint is missing": {
+			change: func(c *Client) {
+				c.ClientID = "id"
+				c.Endpoint.TokenURL = ""
+			},
+			want: []string{"oauthTokenURL"},
+		},
+		"only the authorization endpoint is missing": {
+			change: func(c *Client) {
+				c.ClientID = "id"
+				c.Endpoint.AuthURL = ""
+			},
+			want: []string{"oauthAuthURL"},
+		},
+		"the application has no secret": {
+			kind: KindGitLab,
+			want: []string{"oauthClientId"},
+		},
+		"the application comes with a required secret": {
+			kind: KindGitHub,
+			want: []string{"oauthClientId", "oauthClientSecret"},
+		},
+		"the application comes with an optional secret": {
+			kind: KindGoogleSource,
+			want: []string{"oauthClientId", "oauthClientSecret"},
+		},
+		"the secret is already set": {
+			kind:   KindGitHub,
+			change: func(c *Client) { c.ClientSecret = "secret" },
+			want:   []string{"oauthClientId"},
+		},
+		"a required secret is missing beside an endpoint": {
+			kind: KindGitHub,
+			change: func(c *Client) {
+				c.ClientID = "id"
+				c.Endpoint.AuthURL = ""
+			},
+			want: []string{"oauthClientSecret", "oauthAuthURL"},
+		},
+		"an optional secret is missing beside an endpoint": {
+			kind: KindGoogleSource,
+			change: func(c *Client) {
+				c.ClientID = "id"
+				c.Endpoint.AuthURL = ""
+			},
+			want: []string{"oauthAuthURL"},
+		},
+		"a required secret alone does not stop a sign-in": {
+			kind:   KindGitHub,
+			change: func(c *Client) { c.ClientID = "id" },
+		},
+		"the server registers the application": {
+			kind: KindGitea,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			client := newClient("git.example.com:8443", tt.kind, endpoint)
+			if tt.change != nil {
+				tt.change(&client)
+			}
+
+			var want []string
+			for _, key := range tt.want {
+				want = append(want, prefix+key)
+			}
+
+			assert.Equal(t, want, client.MissingKeys(gitURL))
+		})
+	}
+}
