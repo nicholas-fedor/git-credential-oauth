@@ -205,8 +205,6 @@ func execute(t *testing.T, args []string, info string) (string, string, error) {
 	var stdout, stderr bytes.Buffer
 
 	root := newRoot(t, mockGet.NewMockGetter(t), info, failReader{}, &stdout, &stderr)
-	root.SetOut(&stdout)
-	root.SetErr(&stderr)
 	root.SetArgs(args)
 
 	err := root.Execute()
@@ -224,7 +222,7 @@ func newRoot(
 ) *cobra.Command {
 	t.Helper()
 
-	return cmd.NewRoot(t.Context(), cmd.Dependencies{
+	root := cmd.NewRoot(t.Context(), cmd.Dependencies{
 		Get:     getter,
 		Helper:  mockHelper.NewMockHelper(t),
 		Version: info,
@@ -232,4 +230,10 @@ func newRoot(
 		Stdout:  stdout,
 		Stderr:  stderr,
 	})
+
+	// Cobra writes help and errors to the process's streams unless told otherwise.
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+
+	return root
 }
