@@ -10,37 +10,37 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 )
 
-// stubCallback is a callback that returns a fixed query. Without a query or an
-// error, it waits until the context ends.
+// stubCallback is a callback that waits for a query from the test. Without one,
+// it waits until the context ends.
 type stubCallback struct {
 	waitErr  error
 	closeErr error
-	query    url.Values
+	queries  chan url.Values
 	redirect string
 	closed   int
 }
 
 func (c *stubCallback) RedirectURL() string { return c.redirect }
 
-// Wait returns the configured query or error.
+// Wait returns the configured error or the next query.
 func (c *stubCallback) Wait(ctx context.Context) (url.Values, error) {
 	if c.waitErr != nil {
 		return nil, c.waitErr
 	}
 
-	if c.query == nil {
-		<-ctx.Done()
-
+	select {
+	case query := <-c.queries:
+		return query, nil
+	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-
-	return c.query, nil
 }
 
 // Close counts the call and returns the configured error.
@@ -284,33 +284,69 @@ func TestStartCodeCallback(t *testing.T) {
 	assert.Same(t, callback, got)
 }
 
-// TestAwaitRedirect covers what ends the wait for the redirect.
+// TestAwaitRedirect checks that only the redirect completes the wait. The
+// browser command can end long before it or still run when it arrives.
 func TestAwaitRedirect(t *testing.T) {
 	t.Parallel()
 
 	const page = "https://git.example.com/authorize"
 
-	query := url.Values{"code": {"c"}}
+	tests := map[string]*stubBrowser{
+		"after the browser command ends": {},
+		"while the browser command runs": {staysOpen: true},
+	}
+
+	for name, browser := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				type result struct {
+					err   error
+					query url.Values
+				}
+
+				callback := &stubCallback{queries: make(chan url.Values, 1)}
+				results := make(chan result, 1)
+
+				go func() {
+					query, err := awaitRedirect(t.Context(), browser, callback, page)
+					results <- result{err: err, query: query}
+				}()
+
+				// The browser command has ended or blocks from here on.
+				synctest.Wait()
+				require.Equal(t, page, browser.opened)
+				require.Empty(t, results, "the wait ended before the redirect")
+
+				want := url.Values{"code": {"c"}}
+				callback.queries <- want
+
+				got := <-results
+				require.NoError(t, got.err)
+				assert.Equal(t, want, got.query)
+			})
+		})
+	}
+}
+
+// TestAwaitRedirectReportsAFailure covers a browser that does not open and a
+// callback that fails.
+func TestAwaitRedirectReportsAFailure(t *testing.T) {
+	t.Parallel()
 
 	tests := map[string]struct {
 		browser  *stubBrowser
 		callback *stubCallback
-		want     url.Values
-		wantErr  string
+		want     string
 	}{
-		"redirect after the browser command ends": {
-			browser: &stubBrowser{}, callback: &stubCallback{query: query}, want: query,
-		},
-		"redirect while the browser command runs": {
-			browser: &stubBrowser{staysOpen: true}, callback: &stubCallback{query: query}, want: query,
-		},
 		"browser does not open": {
 			browser: &stubBrowser{err: errStub}, callback: &stubCallback{},
-			wantErr: "open browser: stub failure",
+			want: "open browser: stub failure",
 		},
 		"wait fails while the browser command runs": {
 			browser: &stubBrowser{staysOpen: true}, callback: &stubCallback{waitErr: errStub},
-			wantErr: "wait for callback: stub failure",
+			want: "wait for callback: stub failure",
 		},
 	}
 
@@ -318,17 +354,9 @@ func TestAwaitRedirect(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := awaitRedirect(t.Context(), tt.browser, tt.callback, page)
-			assert.Equal(t, page, tt.browser.opened)
-			assert.Equal(t, tt.want, got)
-
-			if tt.wantErr != "" {
-				require.EqualError(t, err, tt.wantErr)
-
-				return
-			}
-
-			require.NoError(t, err)
+			query, err := awaitRedirect(t.Context(), tt.browser, tt.callback, "https://git.example.com")
+			require.EqualError(t, err, tt.want)
+			assert.Nil(t, query)
 		})
 	}
 }
