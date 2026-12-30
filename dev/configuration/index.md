@@ -101,9 +101,9 @@ Use two dashes. The upstream helper writes `oauth -device`, which this program r
 git-credential-oauth unconfigure
 ```
 
-This removes every value `configure` can write: the empty-string reset, each storage helper it offers (including `cache --timeout 21600`), `oauth`, `oauth --device`, and the upstream `oauth -device`. Each is removed by exact value from the global config, so nothing else is touched, whichever storage and grant you chose.
+This removes every value `configure` can write: the empty-string reset, each storage helper it offers (including `cache --timeout 21600`), `oauth`, and `oauth --device`. It also removes the upstream `oauth -device`. Each is removed by exact value from the global config, so nothing else is touched, whichever storage and grant you chose.
 
-It leaves two things alone:
+It leaves three things alone:
 
 - **Other helpers.** Anything you added yourself is not on the removal list, though a storage helper you added by hand under the same name as one `configure` offers, such as `libsecret`, is removed.
 - **Stored credentials.** A token already in your keyring stays there, and the authorization stays valid at the forge. Revoke it there if you need to.
