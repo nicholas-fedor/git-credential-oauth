@@ -42,10 +42,5 @@ func FuzzResolveReference(f *testing.F) {
 		if parsed.Scheme != schemeHTTPS {
 			t.Fatalf("resolved %q from %q and %q is not https", resolved, base, ref)
 		}
-
-		cleared, clearErr := resolveConfiguredURL(base, "")
-		if clearErr != nil || cleared != "" {
-			t.Fatalf("an empty configured value did not clear: %q, %v", cleared, clearErr)
-		}
 	})
 }

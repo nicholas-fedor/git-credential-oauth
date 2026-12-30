@@ -95,18 +95,6 @@ func TestResolveReferenceAcceptsHTTPS(t *testing.T) {
 	}
 }
 
-// TestResolveConfiguredURLClearsOnEmpty checks an empty override stays empty.
-//
-// An operator who empties a key is asking for the derived default back, not
-// for the key to resolve to the base URL.
-func TestResolveConfiguredURLClearsOnEmpty(t *testing.T) {
-	t.Parallel()
-
-	got, err := resolveConfiguredURL("https://git.example.com", "")
-	require.NoError(t, err)
-	assert.Empty(t, got)
-}
-
 // TestParsedMarginSubstitutesDefaultWhenUnset covers the unset path.
 //
 // An absent key is usable: the default applies and there is nothing to warn
@@ -124,8 +112,7 @@ func TestParsedMarginUsesConfiguredValue(t *testing.T) {
 	t.Parallel()
 
 	overrides := configOverrides{
-		ExpiryMargin:      "5m",
-		ExpiryMarginFound: true,
+		ExpiryMargin: "5m",
 	}
 
 	margin, usable := parsedMargin(overrides)
@@ -141,8 +128,7 @@ func TestParsedMarginFallsBackOnInvalidValue(t *testing.T) {
 	t.Parallel()
 
 	overrides := configOverrides{
-		ExpiryMargin:      "not-a-duration",
-		ExpiryMarginFound: true,
+		ExpiryMargin: "not-a-duration",
 	}
 
 	margin, usable := parsedMargin(overrides)
@@ -193,33 +179,24 @@ func TestResolveNamesTheMissingKeys(t *testing.T) {
 		"the endpoints are set": {
 			host: "git.example.com",
 			overrides: configOverrides{
-				AuthURL: "/authorize", AuthURLFound: true,
-				TokenURL: "/token", TokenURLFound: true,
+				AuthURL:  "/authorize",
+				TokenURL: "/token",
 			},
 			want: register + " Then set Git config key " + unknown + "oauthClientId.",
 		},
 		"the client ID is set": {
 			host:      "git.example.com",
-			overrides: configOverrides{ClientID: "id", ClientIDFound: true},
+			overrides: configOverrides{ClientID: "id"},
 			want: "Set Git config keys " + unknown + "oauthAuthURL and " +
 				unknown + "oauthTokenURL.",
 		},
 		"one endpoint is missing": {
 			host: "git.example.com",
 			overrides: configOverrides{
-				ClientID: "id", ClientIDFound: true,
-				AuthURL: "/authorize", AuthURLFound: true,
+				ClientID: "id",
+				AuthURL:  "/authorize",
 			},
 			want: "Set Git config key " + unknown + "oauthTokenURL.",
-		},
-		"the token endpoint is empty on GitHub": {
-			host: "github.com",
-			overrides: configOverrides{
-				ClientID: "id", ClientIDFound: true,
-				TokenURL: "", TokenURLFound: true,
-			},
-			want: "Set Git config keys credential.https://github.com.oauthClientSecret and" +
-				" credential.https://github.com.oauthTokenURL.",
 		},
 		"nothing is set on GitHub": {
 			host: "github.com",
@@ -252,7 +229,7 @@ func TestIgnoredHint(t *testing.T) {
 	assert.Equal(
 		t,
 		" Ignored, because a key with no host scope applies to every remote: credential.oauthClientSecret.",
-		ignoredHint([]string{keyClientSecret}),
+		ignoredHint([]string{credential.ConfigClientSecret}),
 	)
 }
 
@@ -287,12 +264,9 @@ func TestResolveCompletesABuiltInHostFromOverrides(t *testing.T) {
 		Username:          "octocat",
 		OAuthRefreshToken: "refresh",
 	}, Options{Device: true}, configOverrides{
-		ClientID:          "id",
-		ClientIDFound:     true,
-		ClientSecret:      "secret",
-		ClientSecretFound: true,
-		RedirectURL:       "http://127.0.0.1:7171/cb",
-		RedirectURLFound:  true,
+		ClientID:     "id",
+		ClientSecret: "secret",
+		RedirectURL:  "http://127.0.0.1:7171/cb",
 	})
 	require.NoError(t, err)
 
@@ -326,8 +300,8 @@ func TestResolveUsesTheBuiltInEndpoints(t *testing.T) {
 			gitURL := "https://" + host
 			svc := Service{Deps: Deps{Config: &fakeConfig{}, Forges: forge.New()}}
 
-			overrides, err := svc.ignoreUnscopedClient(
-				t.Context(), gitURL, configOverrides{ClientID: "id", ClientIDFound: true},
+			overrides, err := svc.enforceScope(
+				t.Context(), gitURL, configOverrides{ClientID: "id"}, Options{},
 			)
 			require.NoError(t, err)
 
@@ -364,10 +338,8 @@ func TestResolveMarksAConfiguredDeviceHost(t *testing.T) {
 			got, err := resolve(t.Context(), forge.New(), "https://github.com", credential.Request{
 				Host: "github.com",
 			}, Options{Device: true}, configOverrides{
-				ClientID:           "id",
-				ClientIDFound:      true,
-				DeviceAuthURL:      tt.configured,
-				DeviceAuthURLFound: true,
+				ClientID:      "id",
+				DeviceAuthURL: tt.configured,
 			})
 			require.NoError(t, err)
 			assert.NotEmpty(t, got.Config.Endpoint.DeviceAuthURL)
@@ -428,10 +400,8 @@ func TestResolveLimitsTheSecretRuleToTheForgesTokenEndpoint(t *testing.T) {
 			got, err := resolve(canceledContext(t), forge.New(), "https://"+tt.host, credential.Request{
 				Host: tt.host,
 			}, Options{}, configOverrides{
-				ClientID:      "id",
-				ClientIDFound: true,
-				TokenURL:      tt.tokenURL,
-				TokenURLFound: true,
+				ClientID: "id",
+				TokenURL: tt.tokenURL,
 			})
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got.Input.SecretRequired)
@@ -448,7 +418,7 @@ func TestResolveReportsMissingConfigWithItsFindings(t *testing.T) {
 
 	got, err := resolve(t.Context(), forge.New(), "https://gitlab.com", credential.Request{
 		Host: "gitlab.com",
-	}, Options{}, configOverrides{ExpiryMargin: "bad", ExpiryMarginFound: true})
+	}, Options{}, configOverrides{ExpiryMargin: "bad"})
 
 	var missing *MissingConfigError
 	require.ErrorAs(t, err, &missing)
@@ -468,10 +438,8 @@ func TestResolveRejectsACleartextEndpointOverride(t *testing.T) {
 	_, err := resolve(t.Context(), forge.New(), "https://github.com", credential.Request{
 		Host: "github.com",
 	}, Options{}, configOverrides{
-		ClientID:      "id",
-		ClientIDFound: true,
-		TokenURL:      "http://github.com/token",
-		TokenURLFound: true,
+		ClientID: "id",
+		TokenURL: "http://github.com/token",
 	})
 	require.ErrorIs(t, err, errInsecureEndpoint)
 }
@@ -554,8 +522,8 @@ func TestDiscoverEndpointsFallsBackWhenTheFetchFails(t *testing.T) {
 	assert.Equal(t, derived, got)
 }
 
-// TestApplyOverridesReplacesOnlyWhatWasFound checks unset keys keep defaults.
-func TestApplyOverridesReplacesOnlyWhatWasFound(t *testing.T) {
+// TestApplyOverridesReplacesOnlyWhatWasSet checks unset keys keep defaults.
+func TestApplyOverridesReplacesOnlyWhatWasSet(t *testing.T) {
 	t.Parallel()
 
 	base := forge.Client{
@@ -570,29 +538,18 @@ func TestApplyOverridesReplacesOnlyWhatWasFound(t *testing.T) {
 
 	untouched, err := applyOverrides(base, "https://git.example.com", configOverrides{})
 	require.NoError(t, err)
-	assert.Equal(t, base, untouched.Client)
-	assert.Empty(t, untouched.RedirectURL)
+	assert.Equal(t, base, untouched)
 
 	replaced, err := applyOverrides(base, "https://git.example.com", configOverrides{
-		ClientID:          "id",
-		ClientIDFound:     true,
-		ClientSecret:      "secret",
-		ClientSecretFound: true,
-		Scopes:            "  read   write ",
-		ScopesFound:       true,
-		RedirectURL:       "http://127.0.0.1:1/cb",
-		RedirectURLFound:  true,
+		ClientID:     "id",
+		ClientSecret: "secret",
+		Scopes:       "  read   write ",
 	})
 	require.NoError(t, err)
-	assert.Equal(t, "id", replaced.Client.ClientID)
-	assert.Equal(t, "secret", replaced.Client.ClientSecret)
-	assert.Equal(t, []string{"read", "write"}, replaced.Client.Scopes, "scopes split on whitespace")
-	assert.Equal(t, "http://127.0.0.1:1/cb", replaced.RedirectURL)
+	assert.Equal(t, "id", replaced.ClientID)
+	assert.Equal(t, "secret", replaced.ClientSecret)
+	assert.Equal(t, []string{"read", "write"}, replaced.Scopes, "scopes split on whitespace")
 	assert.Equal(t, []string{"repo"}, base.Scopes, "the base client is not modified")
-
-	cleared, err := applyOverrides(base, "https://git.example.com", configOverrides{ClientIDFound: true})
-	require.NoError(t, err)
-	assert.Empty(t, cleared.Client.ClientID, "an empty value clears the default")
 }
 
 // TestApplyEndpointOverrides covers each endpoint key.
@@ -608,30 +565,25 @@ func TestApplyEndpointOverrides(t *testing.T) {
 	}}
 
 	got, err := applyEndpointOverrides(base, gitURL, configOverrides{
-		AuthURL:            "/oauth/authorize",
-		AuthURLFound:       true,
-		TokenURL:           "https://sso.example.com/token",
-		TokenURLFound:      true,
-		DeviceAuthURL:      "",
-		DeviceAuthURLFound: true,
+		AuthURL:  "/oauth/authorize",
+		TokenURL: "https://sso.example.com/token",
 	})
 	require.NoError(t, err)
 
 	assert.Equal(t, "https://git.example.com/oauth/authorize", got.Endpoint.AuthURL, "relative to the remote")
 	assert.Equal(t, "https://sso.example.com/token", got.Endpoint.TokenURL, "absolute is kept")
-	assert.Empty(t, got.Endpoint.DeviceAuthURL, "an empty value clears the device endpoint")
+	assert.Equal(t, base.Endpoint.DeviceAuthURL, got.Endpoint.DeviceAuthURL, "an unset key changes nothing")
 
 	device, err := applyEndpointOverrides(forge.Client{}, gitURL, configOverrides{
-		DeviceAuthURL:      "https://sso.example.com/device",
-		DeviceAuthURLFound: true,
+		DeviceAuthURL: "https://sso.example.com/device",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "https://sso.example.com/device", device.Endpoint.DeviceAuthURL)
 
 	for name, overrides := range map[string]configOverrides{
-		"auth":   {AuthURL: "http://evil.example.com/a", AuthURLFound: true},
-		"token":  {TokenURL: "http://evil.example.com/t", TokenURLFound: true},
-		"device": {DeviceAuthURL: "http://evil.example.com/d", DeviceAuthURLFound: true},
+		"auth":   {AuthURL: "http://evil.example.com/a"},
+		"token":  {TokenURL: "http://evil.example.com/t"},
+		"device": {DeviceAuthURL: "http://evil.example.com/d"},
 	} {
 		_, err = applyEndpointOverrides(base, gitURL, overrides)
 		require.ErrorIs(t, err, errInsecureEndpoint, "%s endpoint", name)

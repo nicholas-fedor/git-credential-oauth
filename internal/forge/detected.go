@@ -3,6 +3,8 @@
 
 package forge
 
+import "github.com/nicholas-fedor/git-credential-oauth/internal/credential"
+
 // Detected is the classification of one Git host.
 type Detected struct {
 	// Host is the Git hostname, in lowercase and without port 443.
@@ -27,15 +29,6 @@ const (
 	// port because the helper binds a free one for each request, and RFC 8252
 	// section 7.3 has the server accept any port on a loopback address.
 	loopbackRedirect = "http://127.0.0.1"
-
-	// keyOAuthClientID is the config key suffix for the client ID.
-	keyOAuthClientID = "oauthClientId"
-	// keyOAuthClientSecret is the config key suffix for the client secret.
-	keyOAuthClientSecret = "oauthClientSecret"
-	// keyOAuthAuthURL is the config key suffix for the authorization endpoint.
-	keyOAuthAuthURL = "oauthAuthURL"
-	// keyOAuthTokenURL is the config key suffix for the token endpoint.
-	keyOAuthTokenURL = "oauthTokenURL"
 
 	// pathGitHubNewApplication is the GitHub application form.
 	pathGitHubNewApplication = "/settings/applications/new"
@@ -95,19 +88,7 @@ func (d Detected) RegistrationHint() string {
 func SecretHint(gitURL string) string {
 	return "Signing in with a browser needs the application's client secret on " +
 		"this host. Set Git config key " +
-		credentialKey(gitURL, keyOAuthClientSecret) + "."
-}
-
-// credentialKey builds a credential.<gitURL>.<name> Git config key.
-//
-// Parameters:
-//   - gitURL: Git remote URL used as the credential section.
-//   - name: config key suffix, such as oauthClientId.
-//
-// Returns:
-//   - string: credential.<gitURL>.<name>.
-func credentialKey(gitURL, name string) string {
-	return "credential." + gitURL + "." + name
+		credential.ScopedConfigKey(credential.ConfigClientSecret, gitURL) + "."
 }
 
 // gitHubSetupHint points operators at the GitHub application form.

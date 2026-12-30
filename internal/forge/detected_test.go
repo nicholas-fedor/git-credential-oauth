@@ -17,19 +17,7 @@ func TestSecretHintNamesOnlyTheSecretKey(t *testing.T) {
 	hint := SecretHint("https://github.com")
 
 	assert.Contains(t, hint, "Set Git config key credential.https://github.com.oauthClientSecret.")
-	assert.NotContains(t, hint, keyOAuthClientID)
-}
-
-// TestCredentialKeyKeepsThePortAndPath checks the key matches what Git looks up.
-//
-// Git matches credential.<url>.* keys against the remote, so a key built
-// without the port would never match a remote that has one.
-func TestCredentialKeyKeepsThePortAndPath(t *testing.T) {
-	t.Parallel()
-
-	assert.Equal(t,
-		"credential.https://git.example.com:8443.oauthClientId",
-		credentialKey("https://git.example.com:8443", "oauthClientId"))
+	assert.NotContains(t, hint, "oauthClientId")
 }
 
 // TestRegistrationHintUsesTheRequestedEnterpriseHost checks the form address.

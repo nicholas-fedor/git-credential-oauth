@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -24,6 +25,14 @@ type Git struct {
 	gitPath string
 }
 
+const (
+	// sectionCredential is the git config section with every key that is read.
+	sectionCredential = "credential"
+
+	// argsPerOption is the number of arguments that set one key with -c.
+	argsPerOption = 2
+)
+
 // New returns a Git bound to gitPath.
 //
 // Parameters:
@@ -37,66 +46,59 @@ func New(gitPath string) *Git {
 	}
 }
 
-// Get returns the URL-matched git config value for key.
+// Get returns the credential settings that apply to a URL.
 //
-// It runs git config --get-urlmatch. Exit code 5, exit code 1 with empty
-// output, and empty stdout are a missing key. Any other failure is returned so
-// a broken git is never reported as an unset key, which would otherwise start
-// an interactive authorization the operator did not ask for.
+// One git config process reads the whole credential section, so the number of
+// keys does not change the cost. Any failure other than a section with no
+// settings is returned. A broken git must not look like an unset key, because
+// that would start a sign-in the operator did not ask for.
 //
 // Parameters:
 //   - ctx: cancellation context for the git process.
-//   - key: git config key, such as credential.oauthClientId.
 //   - rawURL: URL used for urlmatch, such as https://example.com.
+//   - keys: git config keys in the credential section, such as
+//     credential.oauthClientId. A key in another section is never found.
 //
 // Returns:
-//   - value: trimmed stdout when the key is set.
-//   - found: true when a non-empty value was read.
-//   - error: non-nil when git failed for a reason other than a missing key.
+//   - map[string]string: trimmed value of each key that has one. An empty value
+//     counts as unset.
+//   - error: non-nil when git failed.
 func (g *Git) Get(
 	ctx context.Context,
-	key, rawURL string,
-) (string, bool, error) {
-	stdout, runErr := invoke(ctx, g.gitPath, []string{
-		"config",
-		"--get-urlmatch",
-		key,
-		rawURL,
-	})
-
-	return configValue(stdout, runErr)
+	rawURL string,
+	keys []string,
+) (map[string]string, error) {
+	return g.credentialSection(ctx, nil, rawURL, keys)
 }
 
-// GetScoped returns the git config value that was set for a URL.
+// GetScoped returns the credential settings that were set for a URL.
 //
 // A scoped key has the form credential.<url>.<name>. Any other key applies to
 // every remote, and its value is ignored.
 //
 // Parameters:
 //   - ctx: cancellation context for the git process.
-//   - key: git config key, such as credential.oauthClientId.
 //   - rawURL: URL used for urlmatch, such as https://example.com.
+//   - keys: git config keys in the credential section, such as
+//     credential.oauthClientId. A key in another section is never found.
 //
 // Returns:
-//   - value: trimmed stdout when a key scoped to a matching URL is set.
-//   - found: true when a non-empty value was read.
-//   - error: non-nil when git failed for a reason other than a missing key.
+//   - map[string]string: trimmed value of each key that has a scoped one. An
+//     empty value counts as unset.
+//   - error: non-nil when git failed.
 func (g *Git) GetScoped(
 	ctx context.Context,
-	key, rawURL string,
-) (string, bool, error) {
-	// -c overrides every other source, so the unscoped key is empty here. Git
-	// still prefers a scoped key over it.
-	stdout, runErr := invoke(ctx, g.gitPath, []string{
-		"-c",
-		key + "=",
-		"config",
-		"--get-urlmatch",
-		key,
-		rawURL,
-	})
+	rawURL string,
+	keys []string,
+) (map[string]string, error) {
+	// -c overrides every other source, so the unscoped keys are empty here. Git
+	// still prefers a scoped key over them.
+	options := make([]string, 0, len(keys)*argsPerOption)
+	for _, key := range keys {
+		options = append(options, "-c", key+"=")
+	}
 
-	return configValue(stdout, runErr)
+	return g.credentialSection(ctx, options, rawURL, keys)
 }
 
 // Run executes git with args and discards its output.
@@ -127,51 +129,87 @@ func (g *Git) Run(ctx context.Context, args ...string) error {
 	return err
 }
 
-// configValue reads the outcome of a git config lookup.
+// credentialSection reads the credential section as it applies to a URL.
+//
+// Parameters:
+//   - ctx: cancellation context for the git process.
+//   - options: git options that go before the subcommand.
+//   - rawURL: URL used for urlmatch.
+//   - keys: git config keys to return.
+//
+// Returns:
+//   - map[string]string: trimmed value of each key that has one.
+//   - error: non-nil when git failed.
+func (g *Git) credentialSection(
+	ctx context.Context,
+	options []string,
+	rawURL string,
+	keys []string,
+) (map[string]string, error) {
+	args := slices.Concat(
+		options,
+		[]string{"config", "-z", "--get-urlmatch", sectionCredential, rawURL},
+	)
+
+	stdout, err := invoke(ctx, g.gitPath, args)
+	if err != nil && !absent(err, stdout) {
+		return nil, err
+	}
+
+	return parseSettings(stdout, keys), nil
+}
+
+// parseSettings picks keys out of the output of git config -z.
+//
+// Each setting is a key, a line break and a value, and ends with a null
+// character. Git leaves out the line break for a key that has no value. It
+// prints the key in lowercase.
+//
+// See https://git-scm.com/docs/git-config#Documentation/git-config.txt--z.
 //
 // Parameters:
 //   - stdout: captured standard output.
-//   - runErr: error returned by invoke.
+//   - keys: git config keys to return, in any case.
 //
 // Returns:
-//   - value: trimmed stdout when the key is set.
-//   - found: true when a non-empty value was read.
-//   - error: non-nil when git failed for a reason other than a missing key.
-func configValue(stdout string, runErr error) (string, bool, error) {
-	if runErr != nil {
-		if absent(runErr, stdout) {
-			return "", false, nil
-		}
+//   - map[string]string: trimmed value by key, as spelled in keys. Keys without
+//     a value are left out.
+func parseSettings(stdout string, keys []string) map[string]string {
+	settings := make(map[string]string)
 
-		return "", false, runErr
+	for setting := range strings.SplitSeq(stdout, "\x00") {
+		name, value, _ := strings.Cut(setting, "\n")
+
+		settings[name] = strings.TrimSpace(value)
 	}
 
-	value := strings.TrimSpace(stdout)
+	values := make(map[string]string, len(keys))
 
-	return value, value != "", nil
+	for _, key := range keys {
+		value := settings[strings.ToLower(key)]
+		if value != "" {
+			values[key] = value
+		}
+	}
+
+	return values
 }
 
-// absent reports whether git config treated the key as unset.
+// absent reports whether git config found no setting that applies.
 //
-// git config --unset exits 5 when the key does not exist. git config
-// --get-urlmatch exits 1 with empty output for the same condition. A non-empty
-// stderr or any other exit code is a broken git, not an unset key, so it is not
-// swallowed here.
+// git config --get-urlmatch exits 1 with empty output then. A non-empty stderr
+// or any other exit code is a broken git.
 //
 // Parameters:
 //   - runErr: error returned by invoke.
 //   - stdout: captured standard output from that invocation.
 //
 // Returns:
-//   - bool: true when the key should be reported as not found.
+//   - bool: true when every key is unset.
 func absent(runErr error, stdout string) bool {
 	gitErr, matched := errors.AsType[*Error](runErr)
 	if !matched {
 		return false
-	}
-
-	if gitErr.ExitCode == ExitNotFound {
-		return true
 	}
 
 	if gitErr.ExitCode != exitKeyAbsent {

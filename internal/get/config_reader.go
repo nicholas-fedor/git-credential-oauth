@@ -10,37 +10,38 @@ import "context"
 // A nil Deps.Config means every key is unset. A non-nil error from Get is
 // returned to the caller and is never treated as an unset key.
 type ConfigReader interface {
-	// Get returns the git config value for key scoped to rawURL.
+	// Get returns the git config values that apply to rawURL.
 	//
 	// Parameters:
 	//   - ctx: cancellation and deadline.
-	//   - key: full git config key, including the credential prefix.
 	//   - rawURL: git URL used for urlmatch lookup.
+	//   - keys: full git config keys, including the credential prefix.
 	//
 	// Returns:
-	//   - value: configured value when found is true.
-	//   - found: false when the key is unset.
+	//   - values: trimmed value by key. An unset or empty key is left out.
 	//   - err: non-nil when the lookup failed.
 	Get(
 		ctx context.Context,
-		key, rawURL string,
-	) (value string, found bool, err error)
+		rawURL string,
+		keys []string,
+	) (values map[string]string, err error)
 
-	// GetScoped returns the git config value for key that was set for a URL.
+	// GetScoped returns the git config values that were set for a URL that
+	// matches rawURL.
 	//
 	// A value that applies to every remote is ignored.
 	//
 	// Parameters:
 	//   - ctx: cancellation and deadline.
-	//   - key: full git config key, including the credential prefix.
 	//   - rawURL: git URL used for urlmatch lookup.
+	//   - keys: full git config keys, including the credential prefix.
 	//
 	// Returns:
-	//   - value: configured value when found is true.
-	//   - found: false when no scoped key is set.
+	//   - values: trimmed value by key. A key with no scoped value is left out.
 	//   - err: non-nil when the lookup failed.
 	GetScoped(
 		ctx context.Context,
-		key, rawURL string,
-	) (value string, found bool, err error)
+		rawURL string,
+		keys []string,
+	) (values map[string]string, err error)
 }

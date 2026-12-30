@@ -20,33 +20,54 @@ import (
 	"github.com/nicholas-fedor/git-credential-oauth/internal/oauth"
 )
 
-// fakeConfig answers git config lookups from a map.
+// fakeConfig answers git config lookups from two maps.
 type fakeConfig struct {
 	err      error
 	scopeErr error
 	values   map[string]string
 	scoped   map[string]string
-	urls     []string
+
+	// lookups and scopeLookups hold the URL of each lookup.
+	lookups      []string
+	scopeLookups []string
 }
 
-// Get returns the value stored for key and records the URL it was asked for.
-func (c *fakeConfig) Get(_ context.Context, key, rawURL string) (string, bool, error) {
-	c.urls = append(c.urls, rawURL)
+// Get returns the stored values and records the URL.
+func (c *fakeConfig) Get(_ context.Context, rawURL string, keys []string) (map[string]string, error) {
+	c.lookups = append(c.lookups, rawURL)
 
 	if c.err != nil {
-		return "", false, c.err
+		return nil, c.err
 	}
 
-	value, found := c.values[key]
-
-	return value, found, nil
+	return pick(c.values, keys), nil
 }
 
-// GetScoped returns the value stored for the scoped form of key.
-func (c *fakeConfig) GetScoped(_ context.Context, key, _ string) (string, bool, error) {
-	value, found := c.scoped[key]
+// GetScoped returns the stored scoped values and records the URL.
+func (c *fakeConfig) GetScoped(_ context.Context, rawURL string, keys []string) (map[string]string, error) {
+	c.scopeLookups = append(c.scopeLookups, rawURL)
 
-	return value, found, c.scopeErr
+	if c.scopeErr != nil {
+		return nil, c.scopeErr
+	}
+
+	return pick(c.scoped, keys), nil
+}
+
+// pick returns the values of the requested keys.
+//
+// A key that the service forgets to request is missing, as it is with Git.
+func pick(values map[string]string, keys []string) map[string]string {
+	picked := make(map[string]string)
+
+	for _, key := range keys {
+		value, found := values[key]
+		if found {
+			picked[key] = value
+		}
+	}
+
+	return picked
 }
 
 // recordingLogger keeps every debug event and warning it receives.
@@ -99,14 +120,14 @@ func TestReadOverridesLoadsEveryKey(t *testing.T) {
 	t.Parallel()
 
 	config := &fakeConfig{values: map[string]string{
-		keyClientID:      "  id  ",
-		keyClientSecret:  "secret",
-		keyScopes:        "a b",
-		keyAuthURL:       "/authorize",
-		keyTokenURL:      "/token",
-		keyDeviceAuthURL: "/device",
-		keyRedirectURL:   "http://127.0.0.1:7171/cb",
-		keyExpiryMargin:  "5m",
+		credential.ConfigClientID:      "id",
+		credential.ConfigClientSecret:  "secret",
+		credential.ConfigScopes:        "a b",
+		credential.ConfigAuthURL:       "/authorize",
+		credential.ConfigTokenURL:      "/token",
+		credential.ConfigDeviceAuthURL: "/device",
+		credential.ConfigRedirectURL:   "http://127.0.0.1:7171/cb",
+		credential.ConfigExpiryMargin:  "5m",
 	}}
 	svc := Service{Deps: Deps{Config: config}}
 
@@ -114,31 +135,21 @@ func TestReadOverridesLoadsEveryKey(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, configOverrides{
-		ClientID:           "id",
-		ClientSecret:       "secret",
-		Scopes:             "a b",
-		AuthURL:            "/authorize",
-		TokenURL:           "/token",
-		DeviceAuthURL:      "/device",
-		RedirectURL:        "http://127.0.0.1:7171/cb",
-		ExpiryMargin:       "5m",
-		ClientIDFound:      true,
-		ClientSecretFound:  true,
-		ScopesFound:        true,
-		AuthURLFound:       true,
-		TokenURLFound:      true,
-		DeviceAuthURLFound: true,
-		RedirectURLFound:   true,
-		ExpiryMarginFound:  true,
+		ClientID:      "id",
+		ClientSecret:  "secret",
+		Scopes:        "a b",
+		AuthURL:       "/authorize",
+		TokenURL:      "/token",
+		DeviceAuthURL: "/device",
+		RedirectURL:   "http://127.0.0.1:7171/cb",
+		ExpiryMargin:  "5m",
 	}, got)
 
-	for _, rawURL := range config.urls {
-		assert.Equal(t, "https://git.example.com", rawURL, "every key is matched against the remote")
-	}
+	assert.Equal(t, []string{"https://git.example.com"}, config.lookups, "one lookup reads every key")
 }
 
-// TestReadOverridesLeavesUnsetKeysUnfound checks absence is not a value.
-func TestReadOverridesLeavesUnsetKeysUnfound(t *testing.T) {
+// TestReadOverridesLeavesUnsetKeysEmpty checks a lookup that finds nothing.
+func TestReadOverridesLeavesUnsetKeysEmpty(t *testing.T) {
 	t.Parallel()
 
 	svc := Service{Deps: Deps{Config: &fakeConfig{values: map[string]string{}}}}
@@ -159,17 +170,16 @@ func TestReadOverridesStopsOnALookupFailure(t *testing.T) {
 
 	_, err := svc.readOverrides(t.Context(), "https://git.example.com")
 	require.ErrorIs(t, err, errLookup)
-	assert.Contains(t, err.Error(), keyClientID)
+	assert.ErrorContains(t, err, "read git config")
 }
 
-// TestReadKeyWithoutAConfigReader treats every key as unset.
-func TestReadKeyWithoutAConfigReader(t *testing.T) {
+// TestReadOverridesWithoutAConfigReader treats every key as unset.
+func TestReadOverridesWithoutAConfigReader(t *testing.T) {
 	t.Parallel()
 
-	value, found, err := Service{}.readKey(t.Context(), keyClientID, "https://x.example")
+	got, err := Service{}.readOverrides(t.Context(), "https://x.example")
 	require.NoError(t, err)
-	assert.False(t, found)
-	assert.Empty(t, value)
+	assert.Equal(t, configOverrides{}, got)
 }
 
 // TestGetRefusesARemoteThatIsNotHTTPS checks config is not read for a refused
@@ -182,7 +192,7 @@ func TestGetRefusesARemoteThatIsNotHTTPS(t *testing.T) {
 
 	_, err := svc.Get(t.Context(), credential.Request{Protocol: "http", Host: "github.com"}, Options{})
 	require.ErrorIs(t, err, errInsecureRemote)
-	assert.Empty(t, config.urls)
+	assert.Empty(t, config.lookups)
 }
 
 // TestGetRefusesAnUnscopedEndpointKey checks which keys may send a sign-in to
@@ -204,48 +214,48 @@ func TestGetRefusesAnUnscopedEndpointKey(t *testing.T) {
 		opts    Options
 	}{
 		"both browser endpoints": {
-			values:  map[string]string{keyAuthURL: authorize, keyTokenURL: token},
+			values:  map[string]string{credential.ConfigAuthURL: authorize, credential.ConfigTokenURL: token},
 			refused: "credential.oauthAuthURL and credential.oauthTokenURL",
 		},
 		"device endpoint": {
-			values:  map[string]string{keyDeviceAuthURL: device},
+			values:  map[string]string{credential.ConfigDeviceAuthURL: device},
 			refused: "credential.oauthDeviceAuthURL",
 			opts:    Options{Device: true},
 		},
 		"authorization endpoint with a refresh token": {
-			values:  map[string]string{keyAuthURL: authorize},
+			values:  map[string]string{credential.ConfigAuthURL: authorize},
 			refused: "credential.oauthAuthURL",
 			refresh: "refresh-token",
 		},
 		"only one key scoped": {
-			values:  map[string]string{keyAuthURL: authorize, keyTokenURL: token},
-			scoped:  map[string]string{keyAuthURL: authorize},
+			values:  map[string]string{credential.ConfigAuthURL: authorize, credential.ConfigTokenURL: token},
+			scoped:  map[string]string{credential.ConfigAuthURL: authorize},
 			refused: "credential.oauthTokenURL",
 		},
 		"scoped key with another value": {
-			values:  map[string]string{keyTokenURL: token},
-			scoped:  map[string]string{keyTokenURL: "https://new.example.com/token"},
+			values:  map[string]string{credential.ConfigTokenURL: token},
+			scoped:  map[string]string{credential.ConfigTokenURL: "https://new.example.com/token"},
 			refused: "credential.oauthTokenURL",
 		},
 		"URL without a scheme": {
-			values:  map[string]string{keyTokenURL: "//sso.example.com/token"},
+			values:  map[string]string{credential.ConfigTokenURL: "//sso.example.com/token"},
 			refused: "credential.oauthTokenURL",
 		},
 		"scoped keys": {
-			values: map[string]string{keyAuthURL: authorize, keyTokenURL: token},
-			scoped: map[string]string{keyAuthURL: authorize, keyTokenURL: token},
+			values: map[string]string{credential.ConfigAuthURL: authorize, credential.ConfigTokenURL: token},
+			scoped: map[string]string{credential.ConfigAuthURL: authorize, credential.ConfigTokenURL: token},
 		},
 		"server is the remote": {
-			values: map[string]string{keyTokenURL: "https://GIT.example.com:443/token"},
+			values: map[string]string{credential.ConfigTokenURL: "https://GIT.example.com:443/token"},
 		},
 		"path": {
-			values: map[string]string{keyTokenURL: "/token"},
+			values: map[string]string{credential.ConfigTokenURL: "/token"},
 		},
 		"device endpoint in a browser sign-in": {
-			values: map[string]string{keyDeviceAuthURL: device},
+			values: map[string]string{credential.ConfigDeviceAuthURL: device},
 		},
 		"authorization endpoint in a device sign-in": {
-			values: map[string]string{keyAuthURL: authorize},
+			values: map[string]string{credential.ConfigAuthURL: authorize},
 			opts:   Options{Device: true},
 		},
 	}
@@ -279,8 +289,8 @@ func TestGetStopsWhenTheScopeIsUnknown(t *testing.T) {
 	t.Parallel()
 
 	for key, value := range map[string]string{
-		keyTokenURL: "https://sso.example.com/token",
-		keyClientID: "id",
+		credential.ConfigTokenURL: "https://sso.example.com/token",
+		credential.ConfigClientID: "id",
 	} {
 		t.Run(key, func(t *testing.T) {
 			t.Parallel()
@@ -297,9 +307,9 @@ func TestGetStopsWhenTheScopeIsUnknown(t *testing.T) {
 	}
 }
 
-// TestIgnoreUnscopedClient checks which client IDs and secrets a remote may
+// TestEnforceScopeOnAClient checks which client IDs and secrets a remote may
 // receive.
-func TestIgnoreUnscopedClient(t *testing.T) {
+func TestEnforceScopeOnAClient(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -307,7 +317,7 @@ func TestIgnoreUnscopedClient(t *testing.T) {
 		other   = "gitlab.example.com"
 	)
 
-	both := configOverrides{ClientID: "id", ClientIDFound: true, ClientSecret: "secret", ClientSecretFound: true}
+	both := configOverrides{ClientID: "id", ClientSecret: "secret"}
 
 	tests := map[string]struct {
 		scoped map[string]string
@@ -332,29 +342,26 @@ func TestIgnoreUnscopedClient(t *testing.T) {
 		},
 		"built-in name on another port": {
 			host: builtIn + ":8443",
-			want: configOverrides{Ignored: []string{keyClientID, keyClientSecret}},
+			want: configOverrides{Ignored: []string{credential.ConfigClientID, credential.ConfigClientSecret}},
 		},
 		"neither key scoped": {
 			host: other,
-			want: configOverrides{Ignored: []string{keyClientID, keyClientSecret}},
+			want: configOverrides{Ignored: []string{credential.ConfigClientID, credential.ConfigClientSecret}},
 		},
 		"only the client ID scoped": {
 			host:   other,
-			scoped: map[string]string{keyClientID: "id"},
+			scoped: map[string]string{credential.ConfigClientID: "id"},
 			want: configOverrides{
-				ClientID:      "id",
-				ClientIDFound: true,
-				Ignored:       []string{keyClientSecret},
+				ClientID: "id",
+				Ignored:  []string{credential.ConfigClientSecret},
 			},
 		},
 		"both keys scoped, with new values": {
 			host:   other,
-			scoped: map[string]string{keyClientID: "new-id", keyClientSecret: "new-secret"},
+			scoped: map[string]string{credential.ConfigClientID: "new-id", credential.ConfigClientSecret: "new-secret"},
 			want: configOverrides{
-				ClientID:          "new-id",
-				ClientIDFound:     true,
-				ClientSecret:      "new-secret",
-				ClientSecretFound: true,
+				ClientID:     "new-id",
+				ClientSecret: "new-secret",
 			},
 		},
 	}
@@ -365,9 +372,59 @@ func TestIgnoreUnscopedClient(t *testing.T) {
 
 			svc := Service{Deps: Deps{Config: &fakeConfig{scoped: tt.scoped}, Forges: forge.New()}}
 
-			got, err := svc.ignoreUnscopedClient(t.Context(), "https://"+tt.host, both)
+			got, err := svc.enforceScope(t.Context(), "https://"+tt.host, both, Options{})
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// TestEnforceScopeLooksUpTheScopeOnce checks the second lookup is made only when
+// a key needs a host scope, and covers every such key at once.
+func TestEnforceScopeLooksUpTheScopeOnce(t *testing.T) {
+	t.Parallel()
+
+	const (
+		builtIn = "https://github.com"
+		other   = "https://gitlab.example.com"
+	)
+
+	client := configOverrides{ClientID: "id", ClientSecret: "secret"}
+	everything := configOverrides{
+		ClientID:     "id",
+		ClientSecret: "secret",
+		AuthURL:      "https://sso.example.com/authorize",
+		TokenURL:     "https://sso.example.com/token",
+	}
+
+	tests := map[string]struct {
+		gitURL    string
+		overrides configOverrides
+		want      []string
+	}{
+		"nothing is set":            {gitURL: other},
+		"client on a built-in host": {gitURL: builtIn, overrides: client},
+		"scopes and a path":         {gitURL: other, overrides: configOverrides{Scopes: "a", TokenURL: "/token"}},
+		"client on another host":    {gitURL: other, overrides: client, want: []string{other}},
+		"client and both endpoints": {gitURL: other, overrides: everything, want: []string{other}},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			config := &fakeConfig{scoped: map[string]string{
+				credential.ConfigClientID:     tt.overrides.ClientID,
+				credential.ConfigClientSecret: tt.overrides.ClientSecret,
+				credential.ConfigAuthURL:      tt.overrides.AuthURL,
+				credential.ConfigTokenURL:     tt.overrides.TokenURL,
+			}}
+			svc := Service{Deps: Deps{Config: config, Forges: forge.New()}}
+
+			got, err := svc.enforceScope(t.Context(), tt.gitURL, tt.overrides, Options{})
+			require.NoError(t, err)
+			assert.Equal(t, tt.overrides, got)
+			assert.Equal(t, tt.want, config.scopeLookups)
 		})
 	}
 }
@@ -379,7 +436,7 @@ func TestGetDoesNotUseAnUnscopedClient(t *testing.T) {
 
 	log := &recordingLogger{}
 	svc := Service{Deps: Deps{
-		Config: &fakeConfig{values: map[string]string{keyClientID: "id", keyClientSecret: "secret"}},
+		Config: &fakeConfig{values: map[string]string{credential.ConfigClientID: "id", credential.ConfigClientSecret: "secret"}},
 		Forges: forge.New(),
 		Log:    log,
 	}}
@@ -389,7 +446,7 @@ func TestGetDoesNotUseAnUnscopedClient(t *testing.T) {
 	require.ErrorContains(t, err, "credential.https://gitlab.example.invalid.oauthClientId")
 	require.ErrorContains(t, err, "applies to every remote: credential.oauthClientId and credential.oauthClientSecret.")
 	require.Len(t, log.warnings, 1)
-	assert.Contains(t, log.warnings[0], keyClientID)
+	assert.Contains(t, log.warnings[0], credential.ConfigClientID)
 }
 
 // TestGetNamesAnIgnoredSecretWhenTheSignInFails checks a rejected client is
@@ -399,8 +456,8 @@ func TestGetNamesAnIgnoredSecretWhenTheSignInFails(t *testing.T) {
 
 	svc := Service{Deps: Deps{
 		Config: &fakeConfig{
-			values: map[string]string{keyClientID: "id", keyClientSecret: "secret"},
-			scoped: map[string]string{keyClientID: "id"},
+			values: map[string]string{credential.ConfigClientID: "id", credential.ConfigClientSecret: "secret"},
+			scoped: map[string]string{credential.ConfigClientID: "id"},
 		},
 		Auth:   failingAcquirer{err: errRejected},
 		Forges: forge.New(),
@@ -408,7 +465,7 @@ func TestGetNamesAnIgnoredSecretWhenTheSignInFails(t *testing.T) {
 
 	_, err := svc.Get(canceledContext(t), credential.Request{Host: "github.example.invalid"}, Options{})
 	require.ErrorIs(t, err, errRejected)
-	assert.EqualError(t, err, "acquire oauth token: client rejected."+ignoredHint([]string{keyClientSecret}))
+	assert.EqualError(t, err, "acquire oauth token: client rejected."+ignoredHint([]string{credential.ConfigClientSecret}))
 }
 
 // TestGetSaysHowToFixARefusedSignIn checks the message for a refusal ends with
@@ -432,10 +489,10 @@ func TestGetSaysHowToFixARefusedSignIn(t *testing.T) {
 				revoke,
 		},
 		"changed scopes and an ignored key": {
-			values: map[string]string{keyClientID: "id"},
+			values: map[string]string{credential.ConfigClientID: "id"},
 			reason: "a grant exists with different scope",
 			want: `authorization error: "server_error": "a grant exists with different scope".` +
-				revoke + ignoredHint([]string{keyClientID}),
+				revoke + ignoredHint([]string{credential.ConfigClientID}),
 		},
 		"another reason": {
 			reason: "cannot create a grant",
@@ -479,11 +536,11 @@ func TestGetNamesAMissingSecret(t *testing.T) {
 		ignored []string
 	}{
 		"no secret": {
-			values: map[string]string{keyClientID: "id"},
+			values: map[string]string{credential.ConfigClientID: "id"},
 		},
 		"secret without a host": {
-			values:  map[string]string{keyClientID: "id", keyClientSecret: "secret"},
-			ignored: []string{keyClientSecret},
+			values:  map[string]string{credential.ConfigClientID: "id", credential.ConfigClientSecret: "secret"},
+			ignored: []string{credential.ConfigClientSecret},
 		},
 	}
 
@@ -492,7 +549,7 @@ func TestGetNamesAMissingSecret(t *testing.T) {
 			t.Parallel()
 
 			svc := Service{Deps: Deps{
-				Config: &fakeConfig{values: tt.values, scoped: map[string]string{keyClientID: "id"}},
+				Config: &fakeConfig{values: tt.values, scoped: map[string]string{credential.ConfigClientID: "id"}},
 				Auth:   &oauth.ConfigAcquirer{},
 				Forges: forge.New(),
 			}}
@@ -604,11 +661,11 @@ func TestGetLogsFindingsWhenAnEndpointIsBad(t *testing.T) {
 	svc := Service{Deps: Deps{
 		Config: &fakeConfig{
 			values: map[string]string{
-				keyTokenURL:     tokenURL,
-				keyExpiryMargin: "soon",
-				keyScopes:       "read_repository",
+				credential.ConfigTokenURL:     tokenURL,
+				credential.ConfigExpiryMargin: "soon",
+				credential.ConfigScopes:       "read_repository",
 			},
-			scoped: map[string]string{keyTokenURL: tokenURL},
+			scoped: map[string]string{credential.ConfigTokenURL: tokenURL},
 		},
 		Forges: forge.New(),
 		Log:    log,
