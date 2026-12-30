@@ -19,7 +19,7 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
 
-	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // devicePoll is the next poll of the token endpoint in a device grant.
@@ -423,7 +423,7 @@ func checkDeviceAuth(auth *oauth2.DeviceAuthResponse, endpoint string, in Input)
 	}
 
 	for _, actual := range []string{host, completeHost} {
-		if !forge.SameHost(actual, expected.Host) {
+		if !httpsurl.SameHost(actual, expected.Host) {
 			return fmt.Errorf(
 				"%w: the sign-in page is on %q, not %q",
 				ErrUntrustedDevice, actual, expected.Host,
@@ -454,17 +454,12 @@ func checkDeviceAuth(auth *oauth2.DeviceAuthResponse, endpoint string, in Input)
 //   - string: host, including a port when present.
 //   - error: ErrUntrustedDevice when page is not a plain https URL.
 func pageHost(page string) (string, error) {
-	parsed, err := url.Parse(page)
+	parsed, err := httpsurl.Parse(page)
 
-	switch {
-	case err != nil,
-		parsed.Scheme != "https",
-		parsed.User != nil,
-		parsed.Hostname() == "",
-		// url.Parse accepts some characters that a URL must percent-encode.
-		strings.Trim(page, urlCharacters) != "":
+	// Some characters parse although a URL must percent-encode them.
+	if err != nil || parsed.User != nil || strings.Trim(page, urlCharacters) != "" {
 		return "", fmt.Errorf("%w: the sign-in page is not a plain https URL", ErrUntrustedDevice)
-	default:
-		return parsed.Host, nil
 	}
+
+	return parsed.Host, nil
 }

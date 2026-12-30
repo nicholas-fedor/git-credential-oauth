@@ -16,6 +16,7 @@ import (
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/oauth"
 )
 
@@ -257,14 +258,14 @@ func newResolution(
 //   - error: the request names a protocol other than https, or its host is not
 //     a host name with an optional port.
 func remoteURL(req credential.Request) (string, error) {
-	if req.Protocol != "" && !strings.EqualFold(req.Protocol, schemeHTTPS) {
+	if req.Protocol != "" && !strings.EqualFold(req.Protocol, httpsurl.Scheme) {
 		return "", fmt.Errorf("%w, not %q", errInsecureRemote, req.Protocol)
 	}
 
-	gitURL := schemeHTTPS + "://" + req.Host
+	gitURL := httpsurl.Scheme + "://" + req.Host
 
-	parsed, err := url.Parse(gitURL)
-	if err != nil || parsed.Hostname() == "" || parsed.Host != req.Host {
+	parsed, err := httpsurl.Parse(gitURL)
+	if err != nil || parsed.Host != req.Host {
 		return "", errMalformedRemote
 	}
 
@@ -443,11 +444,9 @@ func applyEndpointOverrides(
 
 // resolveReference resolves ref against baseURL.
 //
-// Absolute refs are returned unchanged. Relative refs join the git URL. A
-// cleartext http result is rejected: these values are the endpoints an
-// authorization code and an access token are sent to, and RFC 9700 section 2.6
-// forbids transmitting them over an unencrypted connection. A result with no
-// host, or one whose string form does not parse back, is rejected too.
+// Absolute refs are returned unchanged. Relative refs join the git URL. The
+// result is checked in its string form, because that is what the OAuth library
+// parses.
 //
 // Parameters:
 //   - baseURL: absolute Git remote root.
@@ -468,22 +467,11 @@ func resolveReference(baseURL, ref string) (string, error) {
 		return "", fmt.Errorf("parse oauth url %q: %w", ref, err)
 	}
 
-	resolved := base.ResolveReference(parsed)
+	result := base.ResolveReference(parsed).String()
 
-	if resolved.Scheme != schemeHTTPS {
-		return "", fmt.Errorf(
-			"%w: %q resolves to %q",
-			errInsecureEndpoint,
-			ref,
-			resolved.Scheme,
-		)
-	}
-
-	result := resolved.String()
-
-	_, reparseErr := url.Parse(result)
-	if resolved.Hostname() == "" || reparseErr != nil {
-		return "", fmt.Errorf("%w: %q resolves to %q", errMalformedEndpoint, ref, result)
+	_, err = httpsurl.Parse(result)
+	if err != nil {
+		return "", fmt.Errorf("oauth endpoint %q: %w", ref, err)
 	}
 
 	return result, nil
@@ -705,7 +693,7 @@ func sameEndpoint(first, second string) bool {
 		return false
 	}
 
-	return forge.SameHost(one.Host, two.Host) && one.RequestURI() == two.RequestURI()
+	return httpsurl.SameHost(one.Host, two.Host) && one.RequestURI() == two.RequestURI()
 }
 
 // loginHint returns the option that preselects username on the sign-in page.

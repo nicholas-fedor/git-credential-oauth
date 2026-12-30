@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // FuzzParseChallenge checks the realm invariants on arbitrary header text.
@@ -91,7 +93,7 @@ func FuzzParseMetadata(f *testing.F) {
 		}
 
 		issuer, parseErr := url.Parse(meta.Issuer)
-		if parseErr != nil || !SameHost(issuer.Host, host) {
+		if parseErr != nil || !httpsurl.SameHost(issuer.Host, host) {
 			t.Fatalf("accepted issuer %q for host %q", meta.Issuer, host)
 		}
 
@@ -111,8 +113,8 @@ func FuzzParseMetadata(f *testing.F) {
 				}
 
 				parsed, endpointErr := url.Parse(endpoint)
-				if endpointErr != nil || parsed.Scheme != schemeHTTPS ||
-					!SameHost(parsed.Host, host) {
+				if endpointErr != nil || parsed.Scheme != httpsurl.Scheme ||
+					!httpsurl.SameHost(parsed.Host, host) {
 					t.Fatalf("kind %s accepted endpoint %q for host %q", kind, endpoint, host)
 				}
 			}
@@ -166,7 +168,7 @@ func FuzzDerive(f *testing.F) {
 				t.Fatalf("endpoint %q from %q does not parse: %v", endpoint, gitURL, parseErr)
 			}
 
-			if parsed.Scheme != schemeHTTPS || parsed.Host != client.Host {
+			if parsed.Scheme != httpsurl.Scheme || parsed.Host != client.Host {
 				t.Fatalf("endpoint %q from %q left host %q", endpoint, gitURL, client.Host)
 			}
 		}

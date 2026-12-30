@@ -3,7 +3,10 @@
 
 package forge
 
-import "github.com/nicholas-fedor/git-credential-oauth/internal/credential"
+import (
+	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
+)
 
 // Detected is the classification of one Git host.
 type Detected struct {
@@ -99,7 +102,7 @@ func SecretHint(gitURL string) string {
 // Returns:
 //   - string: setup sentence with the form URL and the callback to register.
 func gitHubSetupHint(host string) string {
-	return "Register an OAuth application at " + schemeHTTPS + "://" + host +
+	return "Register an OAuth application at " + httpsurl.Scheme + "://" + host +
 		pathGitHubNewApplication + " with callback URL " + loopbackRedirect + "."
 }
 
@@ -115,7 +118,7 @@ func gitHubSetupHint(host string) string {
 // Returns:
 //   - string: setup sentence with the form URL and the values to enter.
 func gitLabSetupHint(host string) string {
-	return "Register an OAuth application at " + schemeHTTPS + "://" + host +
+	return "Register an OAuth application at " + httpsurl.Scheme + "://" + host +
 		pathGitLabApplications + " with redirect URI " + loopbackRedirect +
 		", Confidential cleared, and the " + scopeReadRepository + " and " +
 		scopeWriteRepository + " scopes."

@@ -17,6 +17,7 @@ import (
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/oauth"
 )
 
@@ -672,7 +673,7 @@ func TestGetLogsFindingsWhenAnEndpointIsBad(t *testing.T) {
 	}}
 
 	_, err := svc.Get(canceledContext(t), credential.Request{Host: host}, Options{})
-	require.ErrorIs(t, err, errInsecureEndpoint)
+	require.ErrorIs(t, err, httpsurl.ErrInsecure)
 
 	require.Len(t, log.warnings, 2)
 	assert.Contains(t, log.warnings[0], "soon")

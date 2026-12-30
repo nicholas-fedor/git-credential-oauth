@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // TestNewIsHTTPSEverywhere checks no public endpoint uses cleartext.
@@ -150,7 +152,7 @@ func TestLookupSharesOneGoogleSourceClient(t *testing.T) {
 	} {
 		client, ok := table.Lookup(host)
 		require.True(t, ok, "host %q", host)
-		assert.Equal(t, canonicalHost(host), client.Host)
+		assert.Equal(t, httpsurl.CanonicalHost(host), client.Host)
 		assert.Equal(t, KindGoogleSource, client.Kind)
 		assert.Equal(t, googleClient().Endpoint, client.Endpoint)
 		assert.Equal(t, KindGoogleSource.profile().scopes, client.Scopes)

@@ -6,13 +6,12 @@ package forge
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"slices"
-	"strings"
 
 	"golang.org/x/oauth2"
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // Client is the OAuth application registered for one Git host.
@@ -65,24 +64,11 @@ const (
 	// reasonScopeChanged is the reason Gitea and Forgejo send when the user
 	// approved the application earlier with other scopes.
 	reasonScopeChanged = "a grant exists with different scope"
-
-	// schemeHTTPS is the only transport a remote may use. A cleartext scheme
-	// would carry the token in the open, which RFC 9700 section 2.6 forbids.
-	schemeHTTPS = "https"
-
-	// defaultPortSuffix ends a host that spells out the default https port.
-	defaultPortSuffix = ":443"
 )
 
 var (
 	// errNotSelfHosted is returned when endpoints cannot be derived for a kind.
 	errNotSelfHosted = errors.New("kind is not self-hosted")
-	// errMalformedURL is returned when a URL has no scheme or host.
-	errMalformedURL = errors.New("URL is malformed")
-	// errParseURL wraps a URL parse failure.
-	errParseURL = errors.New("parse URL")
-	// errInsecureURL is returned when a URL is not https.
-	errInsecureURL = errors.New("URL must use https")
 	// errForeignEndpoint is returned when a published endpoint is on a host
 	// other than the Git host.
 	errForeignEndpoint = errors.New("published endpoint is on another host")
@@ -188,12 +174,12 @@ func Derive(kind Kind, gitURL string) (Client, error) {
 		return Client{}, fmt.Errorf("kind %s: %w", kind, errNotSelfHosted)
 	}
 
-	host, err := hostFromURL(gitURL)
+	remote, err := httpsurl.Parse(gitURL)
 	if err != nil {
-		return Client{}, err
+		return Client{}, fmt.Errorf("remote: %w", err)
 	}
 
-	return newClient(host, kind, kind.profile().paths.endpointAt(gitURL)), nil
+	return newClient(remote.Host, kind, kind.profile().paths.endpointAt(gitURL)), nil
 }
 
 // FromMetadata builds a client from published authorization server metadata.
@@ -245,31 +231,6 @@ func FromMetadata(kind Kind, host string, meta Metadata) (Client, error) {
 	return client, nil
 }
 
-// SameHost reports whether two hosts name the same https server.
-//
-// Case is ignored, and a host with no port matches the same host on port 443.
-//
-// Parameters:
-//   - first: hostname, including a port when present.
-//   - second: hostname, including a port when present.
-//
-// Returns:
-//   - bool: true when both name one server.
-func SameHost(first, second string) bool {
-	return canonicalHost(first) == canonicalHost(second)
-}
-
-// canonicalHost returns the one spelling used to compare https hosts.
-//
-// Parameters:
-//   - host: hostname, including a port when present.
-//
-// Returns:
-//   - string: lowercase host without port 443. Any other port is kept.
-func canonicalHost(host string) string {
-	return strings.ToLower(strings.TrimSuffix(host, defaultPortSuffix))
-}
-
 // publishedEndpoint converts a metadata document into an endpoint.
 //
 // Only https endpoints are accepted. The authorization response carries the
@@ -299,12 +260,12 @@ func publishedEndpoint(host string, meta Metadata) (oauth2.Endpoint, error) {
 			continue
 		}
 
-		endpointHost, err := hostFromURL(endpoint)
+		parsed, err := httpsurl.Parse(endpoint)
 		if err != nil {
 			return oauth2.Endpoint{}, fmt.Errorf("published endpoint: %w", err)
 		}
 
-		if !SameHost(endpointHost, host) {
+		if !httpsurl.SameHost(parsed.Host, host) {
 			return oauth2.Endpoint{}, fmt.Errorf(
 				"%w: %q is not on %q",
 				errForeignEndpoint,
@@ -335,59 +296,6 @@ func cloneClient(client Client) Client {
 	client.Scopes = slices.Clone(client.Scopes)
 
 	return client
-}
-
-// hostFromURL returns the host of an absolute https URL.
-//
-// The host includes a port when one is present.
-//
-// Parameters:
-//   - rawURL: Git remote root or published endpoint.
-//
-// Returns:
-//   - string: URL host.
-//   - error: the URL is not absolute or not https.
-func hostFromURL(rawURL string) (string, error) {
-	parsed, err := parseHTTPSURL(rawURL)
-	if err != nil {
-		return "", err
-	}
-
-	return parsed.Host, nil
-}
-
-// parseHTTPSURL parses a URL and rejects one that is not absolute.
-//
-// Both scheme and host are required. A cleartext http scheme is rejected too:
-// RFC 9700 section 2.6 forbids transmitting an authorization response over an
-// unencrypted connection, and a remote of http:// would send the token in the
-// clear. RFC 8252 section 7.3 permits http only for the loopback redirect,
-// which is built locally and never comes through here.
-//
-// Parameters:
-//   - rawURL: Git remote root or published endpoint to parse.
-//
-// Returns:
-//   - *[url.URL]: parsed absolute https URL.
-//   - error: parse failure, a missing scheme or host, or a non-https scheme.
-func parseHTTPSURL(rawURL string) (*url.URL, error) {
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errParseURL, err)
-	}
-
-	if parsed.Scheme == "" || parsed.Host == "" {
-		return nil, fmt.Errorf("%w: %q", errMalformedURL, rawURL)
-	}
-
-	if parsed.Scheme != schemeHTTPS {
-		return nil, fmt.Errorf(
-			"%w: %q uses %q",
-			errInsecureURL, rawURL, parsed.Scheme,
-		)
-	}
-
-	return parsed, nil
 }
 
 // newClient fills every Client field so callers cannot forget one.

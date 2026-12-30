@@ -273,6 +273,7 @@ func TestDeriveRejectsMalformedURL(t *testing.T) {
 		{name: "empty", gitURL: ""},
 		{name: "no scheme", gitURL: "git.example.com"},
 		{name: "no host", gitURL: "https://"},
+		{name: "port without a host", gitURL: "https://:443"},
 		{name: "relative", gitURL: "/repo.git"},
 		{name: "scp-like", gitURL: "git@example.com:repo.git"},
 		{name: "cleartext", gitURL: "http://git.example.com"},

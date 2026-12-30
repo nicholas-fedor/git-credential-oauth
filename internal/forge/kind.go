@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"golang.org/x/oauth2"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // Kind identifies a Git hosting forge family.
@@ -344,5 +346,5 @@ func (p endpointPaths) rootOf(authURL string) (string, bool) {
 		return "", false
 	}
 
-	return schemeHTTPS + "://" + parsed.Host + root, true
+	return httpsurl.Scheme + "://" + parsed.Host + root, true
 }

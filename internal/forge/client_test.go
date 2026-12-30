@@ -8,51 +8,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
 	"golang.org/x/oauth2"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
-
-// TestParseHTTPSURLRejectsCleartext covers the transport guard.
-//
-// A token issued for an http remote would be sent in the clear, so the remote
-// root itself is refused before any endpoint is derived from it.
-func TestParseHTTPSURLRejectsCleartext(t *testing.T) {
-	t.Parallel()
-
-	for _, gitURL := range []string{"http://git.example.com", "HTTP://git.example.com", "ftp://git.example.com"} {
-		_, err := parseHTTPSURL(gitURL)
-		require.ErrorIs(t, err, errInsecureURL, "git URL %q", gitURL)
-	}
-
-	parsed, err := parseHTTPSURL("https://git.example.com:8443")
-	require.NoError(t, err)
-	assert.Equal(t, "git.example.com:8443", parsed.Host)
-}
-
-// TestParseHTTPSURLRejectsIncompleteURLs covers the shape checks.
-func TestParseHTTPSURLRejectsIncompleteURLs(t *testing.T) {
-	t.Parallel()
-
-	_, err := parseHTTPSURL("://bad")
-	require.ErrorIs(t, err, errParseURL)
-
-	for _, gitURL := range []string{"", "git.example.com", "https://", "/path"} {
-		_, err = parseHTTPSURL(gitURL)
-		require.ErrorIs(t, err, errMalformedURL, "git URL %q", gitURL)
-	}
-}
-
-// TestHostFromURL keeps the port and drops everything else.
-func TestHostFromURL(t *testing.T) {
-	t.Parallel()
-
-	host, err := hostFromURL("https://git.example.com:8443/group/repo.git")
-	require.NoError(t, err)
-	assert.Equal(t, "git.example.com:8443", host)
-
-	_, err = hostFromURL("http://git.example.com")
-	require.ErrorIs(t, err, errInsecureURL)
-}
 
 // TestRefusalHint checks only a refusal over changed scopes has a fix to name.
 //
@@ -140,18 +99,6 @@ func TestRefusalHint(t *testing.T) {
 	}
 }
 
-// TestSameHost covers case and the default port.
-func TestSameHost(t *testing.T) {
-	t.Parallel()
-
-	assert.True(t, SameHost("git.example.com", "GIT.example.com"))
-	assert.True(t, SameHost("git.example.com:443", "git.example.com"))
-	assert.True(t, SameHost("[::1]", "[::1]:443"))
-	assert.False(t, SameHost("git.example.com:8443", "git.example.com"))
-	assert.False(t, SameHost("git.example.com", "codeberg.org"))
-	assert.False(t, SameHost("", "git.example.com"))
-}
-
 // TestPublishedEndpointRejectsUnusableURLs covers endpoints that do not parse
 // or are not absolute.
 func TestPublishedEndpointRejectsUnusableURLs(t *testing.T) {
@@ -171,13 +118,13 @@ func TestPublishedEndpointRejectsUnusableURLs(t *testing.T) {
 	unparseable.TokenEndpoint = "https://git.example.com/%zz"
 
 	_, err = publishedEndpoint("git.example.com", unparseable)
-	require.ErrorIs(t, err, errParseURL)
+	require.ErrorIs(t, err, httpsurl.ErrParse)
 
 	relative := base
 	relative.AuthorizationEndpoint = "/authorize"
 
 	_, err = publishedEndpoint("git.example.com", relative)
-	require.ErrorIs(t, err, errMalformedURL, "a relative endpoint has no host")
+	require.ErrorIs(t, err, httpsurl.ErrMalformed, "a relative endpoint has no host")
 }
 
 // TestCloneClientIsolatesScopes checks a copy cannot rewrite its source.

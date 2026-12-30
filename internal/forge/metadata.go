@@ -14,6 +14,8 @@ import (
 	"time"
 
 	json "encoding/json/v2"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // Metadata is the subset of RFC 8414 this client uses.
@@ -199,7 +201,7 @@ func (m Metadata) supportsDeviceGrant() bool {
 // Returns:
 //   - string: absolute metadata URL.
 func issuerHostPath(host string) string {
-	return schemeHTTPS + "://" + host + metadataPath
+	return httpsurl.Scheme + "://" + host + metadataPath
 }
 
 // CheckRedirect allows up to 10 redirects, each to an https URL on the host
@@ -216,11 +218,11 @@ func issuerHostPath(host string) string {
 // Returns:
 //   - error: non-nil when the redirect must not be followed.
 func CheckRedirect(req *http.Request, via []*http.Request) error {
-	if req.URL.Scheme != schemeHTTPS {
+	if req.URL.Scheme != httpsurl.Scheme {
 		return fmt.Errorf("%w: %q is not https", errRedirect, req.URL)
 	}
 
-	if !SameHost(req.URL.Host, via[0].URL.Host) {
+	if !httpsurl.SameHost(req.URL.Host, via[0].URL.Host) {
 		return fmt.Errorf("%w: %q is not %q", errRedirect, req.URL.Host, via[0].URL.Host)
 	}
 
@@ -315,7 +317,7 @@ func validateIssuer(issuer, host string) error {
 		return fmt.Errorf("%w: %w", errMetadataIssuer, err)
 	}
 
-	if !SameHost(parsed.Host, host) {
+	if !httpsurl.SameHost(parsed.Host, host) {
 		return fmt.Errorf(
 			"%w: %q does not match host %q",
 			errMetadataIssuer, issuer, host,

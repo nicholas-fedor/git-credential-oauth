@@ -12,6 +12,7 @@ import (
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/oauth"
 )
 
@@ -335,7 +336,7 @@ func foreignEndpoints(remote string, overrides *configOverrides, opts Options) [
 	return slices.DeleteFunc(endpoints, func(entry setting) bool {
 		named := namedHost(*entry.value)
 
-		return named == "" || forge.SameHost(named, remote)
+		return named == "" || httpsurl.SameHost(named, remote)
 	})
 }
 
