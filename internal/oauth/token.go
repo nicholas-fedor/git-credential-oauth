@@ -22,10 +22,6 @@ type Token struct {
 	TokenType string
 
 	// RefreshToken is the token used to obtain the next access token.
-	//
-	// A provider that does not rotate refresh tokens returns no replacement in
-	// its response, so the previous value has to be carried forward or the next
-	// request would have nothing to refresh with.
 	RefreshToken string
 }
 
@@ -77,12 +73,10 @@ func FromOAuth2(tok *oauth2.Token) Token {
 
 // FromRefresh copies the result of a refresh grant into a Token.
 //
-// A provider that rotates refresh tokens sends a new one and the previous value
-// is then spent. A provider that does not rotate sends no refresh_token
-// field at all, so the response has none to copy. Carrying the previous value
-// forward is what keeps a non-rotating provider.s credential usable; without it
-// every access token expiry would send the user back through an interactive
-// authorization.
+// A provider that rotates refresh tokens sends a new one, and the previous one
+// stops working. A provider that does not rotate sends none, so the previous one
+// is kept. Otherwise the user would have to sign in again each time the access
+// token expires.
 //
 // Parameters:
 //   - tok: token returned by the refresh exchange.

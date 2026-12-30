@@ -34,9 +34,10 @@ const (
 	helperOAuthDevice = "oauth --device"
 
 	// helperOAuthDeviceSingleDash is the device helper as the upstream helper
-	// writes it, and as this program wrote it before it was corrected. This
-	// program does not accept the single dash, so the value is never installed.
-	// It is only removed, so a leftover line cannot keep failing every request.
+	// writes it.
+	//
+	// This program does not accept the single dash, so the value is only removed,
+	// never installed. A line left in place would fail every request.
 	helperOAuthDeviceSingleDash = "oauth -device"
 )
 
@@ -74,9 +75,9 @@ func PlanConfigure(opts Options) ([][]string, error) {
 
 // PlanUnconfigure returns git argument slices that remove the helper.
 //
-// Each known value is removed with its own unset-all. The empty-string
-// reset, the legacy cache helper, both oauth forms, and every storage
-// helper are included. Values use --fixed-value so they are exact.
+// Each known value is removed with its own unset-all. The empty-string reset,
+// every storage helper, and every oauth form are included. Values use
+// --fixed-value so they are exact.
 //
 // Returns:
 //   - [][]string: git argument slices, in removal order.
@@ -108,8 +109,8 @@ func oauthValue(opts Options) string {
 
 // unconfigureValues lists credential.helper values to remove.
 //
-// The empty string is included. Cache is the legacy timeout form, not
-// the bare cache name.
+// The empty string is included. The cache helper is listed with its timeout, as
+// it is installed.
 //
 // Returns:
 //   - []string: exact helper values, in removal order.
@@ -118,8 +119,7 @@ func unconfigureValues() []string {
 
 	// StorageAuto installs whatever the platform picks and StorageNone installs
 	// nothing, so neither can leave a value behind. StorageCache is already in
-	// values under its legacy timeout form. The rest are removed by their own
-	// name.
+	// values with its timeout. The rest are removed by their own name.
 	for _, storage := range allStorages {
 		switch storage {
 		case StorageAuto, StorageNone, StorageCache:

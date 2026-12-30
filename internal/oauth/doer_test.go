@@ -39,11 +39,8 @@ func clientFrom(t *testing.T, ctx context.Context) *http.Client {
 	return transport.client
 }
 
-// TestWithDoerBoundsAnUnboundedClient is the regression this package guards.
-//
-// http.Client has no default timeout, so an endpoint that accepts a connection
-// and never answers would block the git operation forever. The user cannot
-// interrupt it because git is waiting on this process for a credential.
+// TestWithDoerBoundsAnUnboundedClient checks a client without a timeout
+// gets one.
 func TestWithDoerBoundsAnUnboundedClient(t *testing.T) {
 	t.Parallel()
 
