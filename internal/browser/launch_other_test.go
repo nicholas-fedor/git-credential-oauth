@@ -10,11 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 // stubCommand makes a shell script the only command on PATH.
@@ -66,51 +69,74 @@ func TestOpenRunsPlatformCommand(t *testing.T) {
 func TestLaunchReportsMissingCommand(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
-	require.ErrorIs(t, launch(t.Context(), "https://example.com"), ErrNoBrowser)
+	require.ErrorIs(t, launch("https://example.com"), ErrNoBrowser)
 }
 
 // TestLaunchReportsFailedCommand checks a failure is not a missing command.
 func TestLaunchReportsFailedCommand(t *testing.T) {
 	stubCommand(t, "exit 3")
 
-	err := launch(t.Context(), "https://example.com")
+	err := launch("https://example.com")
 	require.ErrorContains(t, err, "exit status 3")
 	assert.NotErrorIs(t, err, ErrNoBrowser)
 }
 
-// TestLaunchStopsWhenCanceled checks a canceled request opens nothing.
-func TestLaunchStopsWhenCanceled(t *testing.T) {
-	started := filepath.Join(t.TempDir(), "started")
-	t.Setenv("STUB_OUTPUT", started)
-	stubCommand(t, `: > "$STUB_OUTPUT"`)
-
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	require.ErrorIs(t, launch(ctx, "https://example.com"), context.Canceled)
-	assert.NoFileExists(t, started)
-}
-
-// TestLaunchReportsCancellationWhileRunning checks a command killed by a
-// canceled request is reported as canceled, not as a failed command.
-func TestLaunchReportsCancellationWhileRunning(t *testing.T) {
-	started := filepath.Join(t.TempDir(), "started")
-	t.Setenv("STUB_OUTPUT", started)
-	stubCommand(t, `: > "$STUB_OUTPUT"; exec /bin/sleep 10`)
+// TestOpenLeavesTheCommandRunning checks that the end of a request does not close
+// the browser.
+//
+// The command must also lead its own session. Ctrl-C in the terminal would otherwise
+// end it with the helper, and a command that reads the terminal could hang.
+func TestOpenLeavesTheCommandRunning(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("STUB_DIR", dir)
+	stubCommand(t, `echo $$ > "$STUB_DIR/pid.tmp"
+/bin/mv "$STUB_DIR/pid.tmp" "$STUB_DIR/pid"
+while [ ! -e "$STUB_DIR/release" ]; do /bin/sleep 0.01; done
+: > "$STUB_DIR/finished"`)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	done := make(chan error, 1)
+	release := func() error {
+		return os.WriteFile(filepath.Join(dir, "release"), nil, 0o600)
+	}
 
-	go func() { done <- launch(ctx, "https://example.com") }()
+	done := make(chan error, 1)
+	exited := make(chan struct{})
+	opener := &Opener{launch: func(targetURL string) error {
+		defer close(exited)
+
+		return launch(targetURL)
+	}}
+
+	// A failed check must not leave the command waiting for its release.
+	t.Cleanup(func() {
+		assert.NoError(t, release())
+		<-exited
+	})
+
+	go func() { done <- opener.Open(ctx, "https://example.com") }()
 
 	require.Eventually(t, func() bool {
-		_, err := os.Stat(started)
+		_, err := os.Stat(filepath.Join(dir, "pid"))
 
 		return err == nil
 	}, 5*time.Second, 5*time.Millisecond)
-	cancel()
 
+	text, err := os.ReadFile(filepath.Join(dir, "pid"))
+	require.NoError(t, err)
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(text)))
+	require.NoError(t, err)
+
+	session, err := unix.Getsid(pid)
+	require.NoError(t, err)
+	assert.Equal(t, pid, session)
+
+	cancel()
 	require.ErrorIs(t, <-done, context.Canceled)
+
+	require.NoError(t, release())
+	<-exited
+	assert.FileExists(t, filepath.Join(dir, "finished"))
 }

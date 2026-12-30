@@ -4,7 +4,6 @@
 package browser
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"runtime"
@@ -15,39 +14,20 @@ import (
 
 // launch opens targetURL in the default browser with ShellExecuteW.
 //
-// Windows receives the URL as a value of its own, so no shell parses it. The
-// browser may still open after a canceled launch returns.
+// Windows receives the URL as a value of its own, so no shell parses it.
 //
 // Parameters:
-//   - ctx: cancellation and deadline for starting the browser.
 //   - targetURL: URL to open.
 //
 // Returns:
-//   - error: ctx is done, targetURL contains a NUL, or Windows could not open
-//     it.
-func launch(ctx context.Context, targetURL string) error {
-	err := ctx.Err()
-	if err != nil {
-		return fmt.Errorf("start browser: %w", err)
-	}
-
+//   - error: targetURL contains a NUL, or Windows could not open it.
+func launch(targetURL string) error {
 	file, err := windows.UTF16PtrFromString(targetURL)
 	if err != nil {
 		return fmt.Errorf("encode browser URL: %w", err)
 	}
 
-	// ShellExecuteW cannot be interrupted, so it runs apart from the wait. The
-	// buffer lets it finish when nothing is waiting for the result.
-	opened := make(chan error, 1)
-
-	go func() { opened <- shellExecute(file) }()
-
-	select {
-	case err = <-opened:
-	case <-ctx.Done():
-		err = ctx.Err()
-	}
-
+	err = shellExecute(file)
 	if err != nil {
 		return fmt.Errorf("start browser: %w", err)
 	}

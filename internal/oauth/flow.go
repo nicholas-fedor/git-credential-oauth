@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"sync"
 
 	"golang.org/x/oauth2"
 
@@ -132,25 +133,22 @@ func (a *ConfigAcquirer) acquireCode(
 		return Token{}, err
 	}
 
-	resolved, err := openCodeBrowser(
-		ctx,
-		a.Browser,
-		cfg,
-		callback,
-		state,
-		verifier,
-		in.AuthOptions,
+	// The configured redirect can name port 0. The host must get the port in use.
+	cfg.RedirectURL = callback.RedirectURL()
+
+	query, err := awaitRedirect(
+		ctx, a.Browser, callback, authorizationURL(cfg, state, verifier, in.AuthOptions),
 	)
 	if err != nil {
 		return Token{}, errors.Join(err, closeCallback(callback))
 	}
 
-	code, err := waitCodeQuery(ctx, callback, resolved.Endpoint.AuthURL)
+	code, err := redirectCode(query, cfg.Endpoint.AuthURL)
 	if err != nil {
 		return Token{}, errors.Join(err, closeCallback(callback))
 	}
 
-	token, err := exchangeCode(ctx, resolved, a.Doer, code, verifier)
+	token, err := exchangeCode(ctx, cfg, a.Doer, code, verifier)
 
 	return token, errors.Join(err, closeCallback(callback))
 }
@@ -188,73 +186,91 @@ func startCodeCallback(
 	return callback, nil
 }
 
-// openCodeBrowser opens the authorization URL and returns the resolved config.
+// authorizationURL returns the URL of the sign-in page.
 //
-// The listener URL replaces a configured zero-port redirect. The request always
-// uses PKCE with S256.
+// The request always uses PKCE with S256.
 //
 // Parameters:
-//   - ctx: cancellation and deadline.
-//   - browser: opener for the authorization URL.
-//   - cfg: OAuth client configuration.
-//   - callback: listener whose RedirectURL replaces the configured redirect.
+//   - cfg: OAuth client configuration with the address of the listener.
 //   - state: CSRF state.
 //   - verifier: PKCE verifier.
 //   - options: extra authorization URL parameters.
 //
 // Returns:
-//   - oauth2.Config: config with the resolved redirect URL.
-//   - error: browser open failure.
-func openCodeBrowser(
-	ctx context.Context,
-	browser Browser,
+//   - string: URL of the sign-in page.
+func authorizationURL(
 	cfg oauth2.Config,
-	callback Callback,
 	state string,
 	verifier string,
 	options []oauth2.AuthCodeOption,
-) (oauth2.Config, error) {
-	// Use the resolved listener URL, not the configured zero-port URL.
-	resolved := cfg
-
-	resolved.RedirectURL = callback.RedirectURL()
-
+) string {
 	// The last option wins, so nothing can replace the PKCE challenge.
-	authURL := resolved.AuthCodeURL(
+	return cfg.AuthCodeURL(
 		state,
 		append(slices.Clone(options), oauth2.S256ChallengeOption(verifier))...,
 	)
-
-	err := browser.Open(ctx, authURL)
-	if err != nil {
-		return oauth2.Config{}, fmt.Errorf("open browser: %w", err)
-	}
-
-	return resolved, nil
 }
 
-// waitCodeQuery waits for the redirect and checks issuer, error, and code.
+// awaitRedirect opens the sign-in page and waits for the redirect.
+//
+// Both waits run at the same time, because the opener can block until the browser
+// closes. A browser that does not open ends the wait for the redirect.
 //
 // Parameters:
 //   - ctx: cancellation and deadline.
+//   - browser: opener for the sign-in page.
 //   - callback: listener waiting for the redirect.
+//   - signInURL: URL of the sign-in page.
+//
+// Returns:
+//   - [url.Values]: query values from the redirect.
+//   - error: browser open failure or wait failure.
+func awaitRedirect(
+	ctx context.Context,
+	browser Browser,
+	callback Callback,
+	signInURL string,
+) (url.Values, error) {
+	waiting, stop := context.WithCancelCause(ctx)
+
+	var opening sync.WaitGroup
+
+	opening.Go(func() {
+		err := browser.Open(waiting, signInURL)
+		if err != nil {
+			stop(err)
+		}
+	})
+
+	// Deferred calls run in reverse, so the browser wait ends before it is joined.
+	defer opening.Wait()
+	defer stop(nil)
+
+	query, err := callback.Wait(waiting)
+	if err == nil {
+		return query, nil
+	}
+
+	// Only the browser ends this wait while the sign-in itself goes on.
+	if waiting.Err() != nil && ctx.Err() == nil {
+		return nil, fmt.Errorf("open browser: %w", context.Cause(waiting))
+	}
+
+	return nil, fmt.Errorf("wait for callback: %w", err)
+}
+
+// redirectCode returns the code from a redirect. It checks issuer and error first.
+//
+// Parameters:
+//   - query: query values from the redirect.
 //   - authURL: authorization endpoint the user was sent to.
 //
 // Returns:
 //   - string: authorization code.
-//   - error: wait failure, issuer mismatch, missing code, or an
-//     *AuthorizationError when the server refused the sign-in.
-func waitCodeQuery(
-	ctx context.Context,
-	callback Callback,
-	authURL string,
-) (string, error) {
-	query, err := callback.Wait(ctx)
-	if err != nil {
-		return "", fmt.Errorf("wait for callback: %w", err)
-	}
-
-	err = checkIssuer(query["iss"], authURL)
+//   - error: issuer mismatch, missing code, or an *AuthorizationError when the
+//     server refused the sign-in.
+func redirectCode(query url.Values, authURL string) (string, error) {
+	err := checkIssuer(query["iss"], authURL)
 	if err != nil {
 		return "", err
 	}

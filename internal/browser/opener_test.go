@@ -6,6 +6,8 @@ package browser
 import (
 	"context"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +22,7 @@ func recordingOpener() (*Opener, *[]string) {
 	launched := &[]string{}
 
 	return &Opener{
-		launch: func(_ context.Context, targetURL string) error {
+		launch: func(targetURL string) error {
 			*launched = append(*launched, targetURL)
 
 			return nil
@@ -138,8 +140,43 @@ func TestOpenReturnsLaunchFailure(t *testing.T) {
 	t.Parallel()
 
 	opener := &Opener{
-		launch: func(context.Context, string) error { return assert.AnError },
+		launch: func(string) error { return assert.AnError },
 	}
 
 	require.ErrorIs(t, opener.Open(t.Context(), "https://example.com"), assert.AnError)
+}
+
+// TestOpenStopsWhenCanceled checks a canceled request opens nothing.
+func TestOpenStopsWhenCanceled(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	opener, launched := recordingOpener()
+
+	require.ErrorIs(t, opener.Open(ctx, "https://example.com"), context.Canceled)
+	assert.Empty(t, *launched)
+}
+
+// TestOpenReturnsWhenCanceledDuringTheLaunch checks that a browser that stays open
+// does not hold a canceled request.
+func TestOpenReturnsWhenCanceledDuringTheLaunch(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		opener := &Opener{launch: func(string) error {
+			time.Sleep(time.Hour)
+
+			return nil
+		}}
+
+		require.ErrorIs(t, opener.Open(ctx, "https://example.com"), context.DeadlineExceeded)
+
+		// Let the launch end before the test does.
+		time.Sleep(time.Hour)
+	})
 }

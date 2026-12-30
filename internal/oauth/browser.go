@@ -9,6 +9,9 @@ import "context"
 type Browser interface {
 	// Open opens targetURL.
 	//
+	// It can block until the browser closes. It returns when ctx ends, and leaves
+	// the browser open.
+	//
 	// An error is returned to the caller. It is not treated as "no browser"
 	// and it is not swallowed.
 	//
