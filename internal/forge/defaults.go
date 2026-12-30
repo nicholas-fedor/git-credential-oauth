@@ -12,6 +12,8 @@ import (
 const (
 	// hostGitHub is the public GitHub host.
 	hostGitHub = "github.com"
+	// hostGist is the public GitHub host for gists.
+	hostGist = "gist." + hostGitHub
 	// suffixGoogleSource ends the name of every Google Source host.
 	suffixGoogleSource = ".googlesource.com"
 	// hostGoogleSource is the one entry that stands for every Google Source host.
@@ -48,14 +50,17 @@ const (
 // an application they control. The exceptions are gitea.com and codeberg.org,
 // whose servers register an application for this helper themselves.
 //
-// GitLab, Gitea, and Forgejo servers get the client that any other server of
-// their family gets. Their entries recognize a host when Git passes no realm and
-// the name has no known prefix, and save the request for published metadata.
+// GitHub, GitLab, Gitea, and Forgejo servers get the client that any other server
+// of their family gets. Their entries recognize a host when Git passes no realm and
+// the name has no known prefix, and save the request for published metadata. Only
+// gist.github.com differs, because it signs in at github.com.
 //
 // Returns:
 //   - []Client: built-in clients.
 func builtinClients() []Client {
 	servers := []Detected{
+		{Host: hostGitHub, Kind: KindGitHub},
+		{Host: hostGist, Kind: KindGitHub},
 		{Host: "gitlab.com", Kind: KindGitLab},
 		{Host: "gitlab.freedesktop.org", Kind: KindGitLab},
 		{Host: "gitlab.gnome.org", Kind: KindGitLab},
@@ -71,17 +76,31 @@ func builtinClients() []Client {
 	clients := make([]Client, 0, len(servers))
 
 	for _, server := range servers {
-		endpoint := server.Kind.profile().paths.endpointAt(httpsurl.Scheme + "://" + server.Host)
+		endpoint := server.Kind.profile().paths.endpointAt(httpsurl.Scheme + "://" + signInHost(server.Host))
 
 		clients = append(clients, newClient(server.Host, server.Kind, endpoint))
 	}
 
 	return append(clients,
-		newClient(hostGitHub, KindGitHub, endpoints.GitHub),
-		newClient("gist.github.com", KindGitHub, endpoints.GitHub),
 		newClient("bitbucket.org", KindBitbucket, endpoints.Bitbucket),
 		googleClient(),
 	)
+}
+
+// signInHost returns the host that signs users in and registers applications for
+// a Git host.
+//
+// Parameters:
+//   - host: Git hostname, in lowercase and without port 443.
+//
+// Returns:
+//   - string: github.com for gist.github.com, otherwise host.
+func signInHost(host string) string {
+	if host == hostGist {
+		return hostGitHub
+	}
+
+	return host
 }
 
 // googleClient returns the client for every Google Source host.

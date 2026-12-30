@@ -16,7 +16,7 @@ const (
 	prefixGitea = "gitea."
 	// prefixForgejo matches a self-hosted Forgejo hostname.
 	prefixForgejo = "forgejo."
-	// prefixGitHub matches a GitHub Enterprise hostname.
+	// prefixGitHub matches a self-hosted GitHub hostname.
 	prefixGitHub = "github."
 )
 
@@ -45,9 +45,9 @@ func Detect(reg Registry, host, wwwAuth string) Detected {
 
 // detectKind applies the detection order and returns the forge kind.
 //
-// The registry comes first, so a realm cannot change a known host, and the
-// self-hosted github. prefix does not match github.com. A known realm wins over
-// the prefix, because the server states its family and the name is only a guess.
+// The registry comes first, so neither a realm nor a name can change a known host.
+// A known realm wins over the prefix, because the server states its family and the
+// name is only a guess.
 //
 // Parameters:
 //   - reg: host registry. Nil is a miss.
@@ -92,9 +92,6 @@ func registryKind(reg Registry, host string) (Kind, bool) {
 
 // prefixKind maps a subdomain prefix to a kind.
 //
-// The github. prefix is GitHub Enterprise, not public GitHub, so callers must
-// consult the registry first.
-//
 // Parameters:
 //   - host: Git hostname, compared as given.
 //
@@ -107,7 +104,7 @@ func prefixKind(host string) Kind {
 	case strings.HasPrefix(host, prefixGitea), strings.HasPrefix(host, prefixForgejo):
 		return KindGitea
 	case strings.HasPrefix(host, prefixGitHub):
-		return KindGitHubEnterprise
+		return KindGitHub
 	default:
 		return KindUnknown
 	}
@@ -115,8 +112,7 @@ func prefixKind(host string) Kind {
 
 // realmKind maps an exact realm value to a kind.
 //
-// realm="NotGitLab" is not GitLab. A GitHub realm on an unknown host is
-// GitHub Enterprise, matching the self-hosted GitHub URL layout.
+// realm="NotGitLab" is not GitLab.
 //
 // Parameters:
 //   - realm: realm parameter from the WWW-Authenticate header.
@@ -130,7 +126,7 @@ func realmKind(realm string) Kind {
 	case realmGitea, realmForgejo:
 		return KindGitea
 	case realmGitHub:
-		return KindGitHubEnterprise
+		return KindGitHub
 	default:
 		return KindUnknown
 	}

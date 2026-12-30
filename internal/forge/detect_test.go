@@ -14,8 +14,8 @@ import (
 
 // TestDetectUsesRegistryBeforePrefix checks the detection order.
 //
-// github.com matches the prefix of a self-hosted server, so a registry hit has to
-// be consulted first or it would be misclassified as GitHub Enterprise.
+// A known host can carry another family's prefix, as gitlab.googlesource.com does,
+// so the registry has to be consulted first.
 func TestDetectUsesRegistryBeforePrefix(t *testing.T) {
 	t.Parallel()
 
@@ -26,7 +26,7 @@ func TestDetectUsesRegistryBeforePrefix(t *testing.T) {
 		host string
 		want Kind
 	}{
-		{name: "github.com is not enterprise", host: "github.com", want: KindGitHub},
+		{name: "github.com is github", host: "github.com", want: KindGitHub},
 		{name: "gitea.com is gitea", host: "gitea.com", want: KindGitea},
 		{name: "codeberg.org is gitea", host: "codeberg.org", want: KindGitea},
 		{name: "gitlab.com is gitlab", host: "gitlab.com", want: KindGitLab},
@@ -68,7 +68,7 @@ func TestDetectPrefixesSelfHosted(t *testing.T) {
 		{name: "gitlab prefix", host: "gitlab.example.com", want: KindGitLab},
 		{name: "gitea prefix", host: "gitea.example.com", want: KindGitea},
 		{name: "forgejo prefix", host: "forgejo.example.com", want: KindGitea},
-		{name: "github prefix is enterprise", host: "github.acme.io", want: KindGitHubEnterprise},
+		{name: "github prefix", host: "github.acme.io", want: KindGitHub},
 		{name: "unknown host", host: "git.example.org", want: KindUnknown},
 		{name: "empty host", host: "", want: KindUnknown},
 	}
@@ -105,13 +105,13 @@ func TestDetectUsesRealmBeforePrefix(t *testing.T) {
 		{name: "gitlab realm", host: "git.example.com", realm: "GitLab", want: KindGitLab},
 		{name: "gitea realm", host: "git.example.com", realm: "Gitea", want: KindGitea},
 		{name: "forgejo realm", host: "git.example.com", realm: "Forgejo", want: KindGitea},
-		{name: "github realm is enterprise", host: "git.example.com", realm: "GitHub", want: KindGitHubEnterprise},
+		{name: "github realm", host: "git.example.com", realm: "GitHub", want: KindGitHub},
 		{name: "NotGitLab is not GitLab", host: "git.example.com", realm: "NotGitLab", want: KindUnknown},
 
 		{name: "gitea at a github name", host: "github.example.com", realm: "Gitea", want: KindGitea},
 		{name: "gitlab at a github name", host: "github.example.com", realm: "GitLab", want: KindGitLab},
 		{name: "gitea at a gitlab name", host: "gitlab.example.com", realm: "Gitea", want: KindGitea},
-		{name: "enterprise at a gitlab name", host: "gitlab.example.com", realm: "GitHub", want: KindGitHubEnterprise},
+		{name: "github at a gitlab name", host: "gitlab.example.com", realm: "GitHub", want: KindGitHub},
 		{name: "forgejo at a gitea name", host: "gitea.example.com", realm: "Forgejo", want: KindGitea},
 		{name: "gitea at a forgejo name", host: "forgejo.example.com", realm: "Gitea", want: KindGitea},
 		{name: "gitlab at a forgejo name", host: "forgejo.example.com", realm: "GitLab", want: KindGitLab},
@@ -164,16 +164,13 @@ func TestDetectIgnoresCaseAndTheDefaultPort(t *testing.T) {
 func TestDetectWithNilRegistry(t *testing.T) {
 	t.Parallel()
 
-	got := Detect(nil, "github.com", "")
-	assert.Equal(t, KindGitHubEnterprise, got.Kind, "github prefix still applies")
-	assert.Equal(t, "github.com", got.Host)
+	got := Detect(nil, "gitlab.googlesource.com", "")
+	assert.Equal(t, KindGitLab, got.Kind, "only the prefix applies")
+	assert.Equal(t, "gitlab.googlesource.com", got.Host)
 }
 
-// TestDeriveRejectsHostedKinds checks derivation is limited to self-hosted
-// families.
-//
-// A public host has no remote root to derive from, and a public client must
-// come from the registry instead.
+// TestDeriveRejectsHostedKinds checks derivation is limited to families whose
+// endpoints are at known paths under the remote root.
 func TestDeriveRejectsHostedKinds(t *testing.T) {
 	t.Parallel()
 
@@ -184,7 +181,6 @@ func TestDeriveRejectsHostedKinds(t *testing.T) {
 		kind Kind
 	}{
 		{name: "unknown", kind: KindUnknown},
-		{name: "github", kind: KindGitHub},
 		{name: "bitbucket", kind: KindBitbucket},
 		{name: "google source", kind: KindGoogleSource},
 	}
@@ -231,8 +227,8 @@ func TestDeriveSelfHosted(t *testing.T) {
 			},
 		},
 		{
-			name: "github enterprise",
-			kind: KindGitHubEnterprise,
+			name: "github",
+			kind: KindGitHub,
 			endpoint: oauth2.Endpoint{
 				AuthURL:       "https://git.example.com/login/oauth/authorize",
 				DeviceAuthURL: "https://git.example.com/login/device/code",

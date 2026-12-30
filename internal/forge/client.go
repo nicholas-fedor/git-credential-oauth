@@ -29,16 +29,14 @@ type Client struct {
 }
 
 const (
-	// pathOAuthAuthorize is the authorization path of Gitea, Forgejo, and GitHub
-	// Enterprise.
+	// pathOAuthAuthorize is the authorization path of Gitea, Forgejo, and GitHub.
 	pathOAuthAuthorize = "/login/oauth/authorize"
-	// pathOAuthAccessToken is the token path of Gitea, Forgejo, and GitHub
-	// Enterprise.
+	// pathOAuthAccessToken is the token path of Gitea, Forgejo, and GitHub.
 	pathOAuthAccessToken = "/login/oauth/access_token"
 	// pathGiteaApprovals is the Gitea and Forgejo page where a user revokes an
 	// application they approved.
 	pathGiteaApprovals = "/user/settings/applications"
-	// pathGitHubDevice is the GitHub Enterprise device-authorization path.
+	// pathGitHubDevice is the GitHub device-authorization path.
 	pathGitHubDevice = "/login/device/code"
 	// pathGitLabAuthorize is the GitLab authorization path.
 	pathGitLabAuthorize = "/oauth/authorize"
