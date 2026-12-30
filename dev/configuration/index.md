@@ -147,7 +147,7 @@ See [Configuration keys](/dev/configuration/keys/) for all eight and their inter
 
 **This helper does not read `credential.interactive` or `GIT_TERMINAL_PROMPT`.** Both govern Git's own prompts, so neither stops this helper from opening a browser. On a machine where nothing should be interactive, such as CI, do not configure this helper.
 
-**This helper is silent on `store` and `erase`.** Git calls every helper for both, including helpers that never answered a `get`. Producing no output is the correct response: the credential protocol requires a helper that cannot store to ignore the request silently.
+**This helper is silent on `store` and `erase`.** Git calls every helper for both, including helpers that never answered a `get`. Producing no output is the correct response: the credential protocol requires a helper that cannot store to ignore the request silently. An operation that a later version of Git adds is ignored in the same way when a credential request comes with it. Without a request, as when you mistype a command, the helper reports an unknown command and exits with status 1.
 
 ## Next
 
