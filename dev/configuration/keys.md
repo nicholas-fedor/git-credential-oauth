@@ -10,7 +10,7 @@ git config --global credential.https://gitlab.example.com.oauthClientId <client 
 git config --global credential.oauthExpiryMargin 5m
 ```
 
-The most specific matching URL wins, so a host-scoped value overrides an unscoped one, and a host may be a wildcard such as `https://*.googlesource.com`. Values are trimmed, and an unset key is not an error.
+The most specific matching URL wins, so a host-scoped value overrides an unscoped one, and a host may be a wildcard such as `https://*.googlesource.com`. Values are trimmed. An empty value counts as unset, and an unset key is not an error.
 
 **Scope a client ID, a client secret, and an endpoint URL to a host.** Each belongs to one server, but an unscoped key applies to every remote. A hostile remote could use it to receive a token for that server.
 
