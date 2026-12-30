@@ -75,9 +75,10 @@ func PlanConfigure(opts Options) ([][]string, error) {
 
 // PlanUnconfigure returns git argument slices that remove the helper.
 //
-// Each known value is removed with its own unset-all. The empty-string reset,
-// every storage helper, and every oauth form are included. Values use
-// --fixed-value so they are exact.
+// Each value is removed with its own unset-all. The values are the empty-string
+// reset, the storage helpers that configure offers, "oauth", "oauth --device" and
+// "oauth -device". Values use --fixed-value, so a line with other options, such as
+// "oauth --verbose", stays.
 //
 // Returns:
 //   - [][]string: git argument slices, in removal order.
