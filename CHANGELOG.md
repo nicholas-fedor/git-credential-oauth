@@ -14,10 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Chores
 
+- Update module github.com/imfing/hextra to v0.13.1 in the docs site by @renovate[bot] in [#153](https://github.com/nicholas-fedor/git-credential-oauth/pull/153)
 - Update peter-evans/create-pull-request action to v8.1.5 by @renovate[bot] in [#154](https://github.com/nicholas-fedor/git-credential-oauth/pull/154)
 - Update nicholas-fedor/actionlint-action action to v1.0.21 by @renovate[bot] in [#151](https://github.com/nicholas-fedor/git-credential-oauth/pull/151)
 - Update dependency hugo to v0.173.2 by @renovate[bot] in [#149](https://github.com/nicholas-fedor/git-credential-oauth/pull/149)
 - Update nicholas-fedor/govulncheck-action action to v1.1.4 by @renovate[bot] in [#147](https://github.com/nicholas-fedor/git-credential-oauth/pull/147)
+
+### Fixed
+
+- Keep the device sign-in alive when a connection is lost by @nicholas-fedor in [#156](https://github.com/nicholas-fedor/git-credential-oauth/pull/156)
 
 ## [0.2.0] - 2026-12-25
 
