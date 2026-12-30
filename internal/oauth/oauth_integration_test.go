@@ -303,7 +303,7 @@ func TestAcquireBrowserOpenError(t *testing.T) {
 	t.Parallel()
 
 	openErr := errors.New("open failed")
-	callback := redirectCallback(t, resolvedRedirect)
+	callback := blockingCallback(t, resolvedRedirect, make(chan struct{}))
 	browser, targetURL := openBrowser(t, openErr)
 	acq := codeAcquirer(t, browser, callback, nil)
 
@@ -348,16 +348,6 @@ func codeAcquirer(
 			return "state-1", nil
 		},
 	}
-}
-
-func redirectCallback(tb testing.TB, redirect string) *mockOauth.MockCallback {
-	tb.Helper()
-
-	callback := mockOauth.NewMockCallback(tb)
-	callback.EXPECT().RedirectURL().Return(redirect)
-	callback.EXPECT().Close().Return(nil)
-
-	return callback
 }
 
 func queryCallback(

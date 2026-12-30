@@ -10,33 +10,34 @@ import (
 	"fmt"
 	"os/exec"
 	"runtime"
+	"syscall"
 )
 
 // launch opens targetURL with the platform's opener command and waits for the
 // command to exit.
 //
+// The command can be the browser itself, so nothing here ends it. It runs in its own
+// session, so Ctrl-C in the terminal does not reach it. A command that needs the
+// terminal fails there. In a background process group it would stop and never exit.
+//
 // Parameters:
-//   - ctx: cancellation and deadline for the command.
 //   - targetURL: URL to open.
 //
 // Returns:
-//   - error: the command is not on PATH ([ErrNoBrowser]), ctx is done, or the
-//     command failed.
-func launch(ctx context.Context, targetURL string) error {
+//   - error: the command is not on PATH ([ErrNoBrowser]) or it failed.
+func launch(targetURL string) error {
 	name := commandName(runtime.GOOS)
 
-	cmd := exec.CommandContext(ctx, name, targetURL)
+	cmd := exec.CommandContext(context.Background(), name, targetURL)
 	if cmd.Err != nil {
 		return fmt.Errorf("%w: %w", ErrNoBrowser, cmd.Err)
 	}
 
+	cmd.SysProcAttr = new(syscall.SysProcAttr)
+	cmd.SysProcAttr.Setsid = true
+
 	err := cmd.Run()
 	if err != nil {
-		// A command killed by ctx reports only the signal that ended it.
-		if ctx.Err() != nil {
-			err = ctx.Err()
-		}
-
 		return fmt.Errorf("run %s: %w", name, err)
 	}
 

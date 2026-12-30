@@ -22,8 +22,8 @@ import (
 const (
 	// unopenableURL holds a NUL, which Windows cannot accept in a string.
 	//
-	// It keeps the tests that use it from opening a real browser, even when the
-	// check they cover is broken.
+	// It keeps the test that uses it from opening a real browser, even when the
+	// check it covers is broken.
 	unopenableURL = "https://example.com/\x00"
 
 	// stubBrowserArg is the first argument that makes this test program act as a
@@ -147,8 +147,8 @@ func TestOpenPassesWholeURL(t *testing.T) {
 
 			scheme, output := registerStubBrowser(t, urlParameter)
 
-			opener := &Opener{launch: func(ctx context.Context, targetURL string) error {
-				return launch(ctx, scheme+strings.TrimPrefix(targetURL, schemeHTTPS))
+			opener := &Opener{launch: func(targetURL string) error {
+				return launch(scheme + strings.TrimPrefix(targetURL, schemeHTTPS))
 			}}
 
 			require.NoError(t, opener.Open(ctx, schemeHTTPS+valid+injected))
@@ -172,27 +172,14 @@ func TestOpenPassesWholeURL(t *testing.T) {
 func TestLaunchReportsFailure(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), launchTimeout)
-	defer cancel()
-
 	missing := filepath.Join(t.TempDir(), "missing")
 
-	require.ErrorContains(t, launch(ctx, missing), "ShellExecuteW")
+	require.ErrorContains(t, launch(missing), "ShellExecuteW")
 }
 
 // TestLaunchRejectsNUL checks a URL Windows would cut short is refused.
 func TestLaunchRejectsNUL(t *testing.T) {
 	t.Parallel()
 
-	require.ErrorIs(t, launch(t.Context(), unopenableURL), syscall.EINVAL)
-}
-
-// TestLaunchStopsWhenCanceled checks a canceled request opens nothing.
-func TestLaunchStopsWhenCanceled(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	require.ErrorIs(t, launch(ctx, unopenableURL), context.Canceled)
+	require.ErrorIs(t, launch(unopenableURL), syscall.EINVAL)
 }

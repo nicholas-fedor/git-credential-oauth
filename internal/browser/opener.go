@@ -16,7 +16,7 @@ type Opener struct {
 	// launch hands a checked URL to the operating system.
 	//
 	// Nil uses xdg-open on Linux, open on macOS, and ShellExecuteW on Windows.
-	launch func(ctx context.Context, targetURL string) error
+	launch func(targetURL string) error
 }
 
 // schemeHTTPS is the only URL scheme that is opened.
@@ -33,15 +33,18 @@ var (
 
 // Open opens targetURL in the user's browser.
 //
+// It can block until the browser closes, because some systems keep the opener
+// command running. It returns when ctx ends and leaves the browser open.
+//
 // Characters that are not allowed in a URL are percent-encoded first.
 //
 // Parameters:
-//   - ctx: cancellation and deadline for starting the browser.
+//   - ctx: cancellation and deadline. Nothing opens when it has already ended.
 //   - targetURL: https URL to open.
 //
 // Returns:
 //   - error: targetURL is not an https URL with a host, [ErrNoBrowser] when the
-//     browser command is missing, or a launch failure.
+//     browser command is missing, a launch failure, or the end of ctx.
 func (o *Opener) Open(ctx context.Context, targetURL string) error {
 	// Encode first, so the URL that is checked is the one that is opened.
 	escaped := escapeURL(targetURL)
@@ -61,7 +64,22 @@ func (o *Opener) Open(ctx context.Context, targetURL string) error {
 		open = launch
 	}
 
-	return open(ctx, escaped)
+	err = ctx.Err()
+	if err != nil {
+		return fmt.Errorf("start browser: %w", err)
+	}
+
+	// The buffer lets the launch finish when nothing waits for its result.
+	opened := make(chan error, 1)
+
+	go func() { opened <- open(escaped) }()
+
+	select {
+	case err = <-opened:
+		return err
+	case <-ctx.Done():
+		return fmt.Errorf("start browser: %w", ctx.Err())
+	}
 }
 
 // escapeURL percent-encodes the characters a URL may not contain.

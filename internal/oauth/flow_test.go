@@ -16,7 +16,8 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// stubCallback is a callback that returns a fixed query.
+// stubCallback is a callback that returns a fixed query. Without a query or an
+// error, it waits until the context ends.
 type stubCallback struct {
 	waitErr  error
 	closeErr error
@@ -28,9 +29,15 @@ type stubCallback struct {
 func (c *stubCallback) RedirectURL() string { return c.redirect }
 
 // Wait returns the configured query or error.
-func (c *stubCallback) Wait(context.Context) (url.Values, error) {
+func (c *stubCallback) Wait(ctx context.Context) (url.Values, error) {
 	if c.waitErr != nil {
 		return nil, c.waitErr
+	}
+
+	if c.query == nil {
+		<-ctx.Done()
+
+		return nil, ctx.Err()
 	}
 
 	return c.query, nil
@@ -60,15 +67,23 @@ func (f stubFactory) Start(context.Context, string, string) (Callback, error) {
 	return f.callback, nil
 }
 
-// stubBrowser records the URL it was asked to open.
+// stubBrowser records the URL it was asked to open. One that stays open returns
+// when the context ends.
 type stubBrowser struct {
-	err    error
-	opened string
+	err       error
+	opened    string
+	staysOpen bool
 }
 
 // Open records targetURL.
-func (b *stubBrowser) Open(_ context.Context, targetURL string) error {
+func (b *stubBrowser) Open(ctx context.Context, targetURL string) error {
 	b.opened = targetURL
+
+	if b.staysOpen {
+		<-ctx.Done()
+
+		return ctx.Err()
+	}
 
 	return b.err
 }
@@ -78,11 +93,11 @@ var (
 	errClose = errors.New("close failure")
 )
 
-// TestOpenCodeBrowserBuildsTheRequest checks the parameters the forge receives.
+// TestAuthorizationURL checks the parameters the forge receives.
 //
 // The username can come from a submodule URL, so it must stay one value. An
 // option must not be able to weaken PKCE either.
-func TestOpenCodeBrowserBuildsTheRequest(t *testing.T) {
+func TestAuthorizationURL(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -90,23 +105,22 @@ func TestOpenCodeBrowserBuildsTheRequest(t *testing.T) {
 		verifier = "verifier-1234567890-1234567890-1234567890"
 	)
 
-	browser := &stubBrowser{}
 	cfg := oauth2.Config{
-		ClientID: "id",
-		Endpoint: oauth2.Endpoint{AuthURL: "https://git.example.com/authorize"},
-		Scopes:   []string{"a", "b"},
+		ClientID:    "id",
+		Endpoint:    oauth2.Endpoint{AuthURL: "https://git.example.com/authorize"},
+		RedirectURL: "http://127.0.0.1:1",
+		Scopes:      []string{"a", "b"},
 	}
 
-	_, err := openCodeBrowser(
-		t.Context(), browser, cfg, &stubCallback{redirect: "http://127.0.0.1:1"}, "state-1", verifier,
+	signInURL := authorizationURL(
+		cfg, "state-1", verifier,
 		[]oauth2.AuthCodeOption{
 			oauth2.SetAuthURLParam("login", username),
 			oauth2.SetAuthURLParam("code_challenge_method", "plain"),
 		},
 	)
-	require.NoError(t, err)
 
-	parsed, err := url.Parse(browser.opened)
+	parsed, err := url.Parse(signInURL)
 	require.NoError(t, err)
 	assert.Equal(t, url.Values{
 		"client_id":             {"id"},
@@ -120,77 +134,72 @@ func TestOpenCodeBrowserBuildsTheRequest(t *testing.T) {
 	}, parsed.Query())
 }
 
-// TestWaitCodeQuery covers every way the redirect can be refused.
-func TestWaitCodeQuery(t *testing.T) {
+// TestRedirectCode covers every way the redirect can be refused.
+func TestRedirectCode(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		wantErr  error
-		callback *stubCallback
+		query    url.Values
 		name     string
 		wantCode string
 	}{
 		{
 			name:     "a code",
-			callback: &stubCallback{query: url.Values{"code": {"c"}}},
+			query:    url.Values{"code": {"c"}},
 			wantCode: "c",
 		},
 		{
-			name:     "no code",
-			callback: &stubCallback{query: url.Values{}},
-			wantErr:  errMissingCode,
+			name:    "no code",
+			query:   url.Values{},
+			wantErr: errMissingCode,
 		},
 		{
 			name: "an issuer on the authorization host",
-			callback: &stubCallback{query: url.Values{
+			query: url.Values{
 				"code": {"c"}, "iss": {"https://Git.example.com/oauth"},
-			}},
+			},
 			wantCode: "c",
 		},
 		{
 			name: "an issuer that spells out the default port",
-			callback: &stubCallback{query: url.Values{
+			query: url.Values{
 				"code": {"c"}, "iss": {"https://git.example.com:443"},
-			}},
+			},
 			wantCode: "c",
 		},
 		{
 			name: "an issuer on another port",
-			callback: &stubCallback{query: url.Values{
+			query: url.Values{
 				"code": {"c"}, "iss": {"https://git.example.com:8443"},
-			}},
+			},
 			wantErr: ErrIssuerMismatch,
 		},
 		{
 			name: "an issuer on another host",
-			callback: &stubCallback{query: url.Values{
+			query: url.Values{
 				"code": {"c"}, "iss": {"https://codeberg.org"},
-			}},
+			},
 			wantErr: ErrIssuerMismatch,
 		},
 		{
 			name: "a second issuer on another host",
-			callback: &stubCallback{query: url.Values{
+			query: url.Values{
 				"code": {"c"}, "iss": {"https://git.example.com", "https://codeberg.org"},
-			}},
+			},
 			wantErr: ErrIssuerMismatch,
 		},
 		{
-			name:     "an empty issuer",
-			callback: &stubCallback{query: url.Values{"code": {"c"}, "iss": {""}}},
-			wantErr:  ErrIssuerMismatch,
+			name:    "an empty issuer",
+			query:   url.Values{"code": {"c"}, "iss": {""}},
+			wantErr: ErrIssuerMismatch,
 		},
 		{
 			name: "an error from another issuer",
-			callback: &stubCallback{query: url.Values{
+			query: url.Values{
 				"error": {"access_denied"}, "iss": {"https://codeberg.org"},
-			}},
+			},
 			wantErr: ErrIssuerMismatch,
-		},
-		{
-			name:     "the wait fails",
-			callback: &stubCallback{waitErr: errStub},
-			wantErr:  errStub,
 		},
 	}
 
@@ -198,7 +207,7 @@ func TestWaitCodeQuery(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			code, err := waitCodeQuery(t.Context(), tt.callback, "https://git.example.com/authorize")
+			code, err := redirectCode(tt.query, "https://git.example.com/authorize")
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 				assert.Empty(t, code)
@@ -212,11 +221,11 @@ func TestWaitCodeQuery(t *testing.T) {
 	}
 }
 
-// TestWaitCodeQueryReportsTheServersReason checks the message for a refused
+// TestRedirectCodeReportsTheServersReason checks the message for a refused
 // sign-in.
 //
 // The text comes from the server, so it must not add lines to the message.
-func TestWaitCodeQueryReportsTheServersReason(t *testing.T) {
+func TestRedirectCodeReportsTheServersReason(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
@@ -247,9 +256,7 @@ func TestWaitCodeQueryReportsTheServersReason(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			code, err := waitCodeQuery(
-				t.Context(), &stubCallback{query: tt.query}, "https://git.example.com/authorize",
-			)
+			code, err := redirectCode(tt.query, "https://git.example.com/authorize")
 			require.EqualError(t, err, tt.want)
 
 			refused, matched := errors.AsType[*AuthorizationError](err)
@@ -277,33 +284,66 @@ func TestStartCodeCallback(t *testing.T) {
 	assert.Same(t, callback, got)
 }
 
-// TestOpenCodeBrowserUsesTheListenerAddress checks the redirect sent is the
-// bound one.
-//
-// The configured redirect may name port 0. The forge has to be told the port
-// that is actually listening, or it redirects to nothing.
-func TestOpenCodeBrowserUsesTheListenerAddress(t *testing.T) {
+// TestAwaitRedirect covers what ends the wait for the redirect.
+func TestAwaitRedirect(t *testing.T) {
 	t.Parallel()
 
-	browser := &stubBrowser{}
-	cfg := oauth2.Config{
-		Endpoint:    oauth2.Endpoint{AuthURL: "https://git.example.com/authorize"},
-		RedirectURL: "http://127.0.0.1:0/cb",
+	const page = "https://git.example.com/authorize"
+
+	query := url.Values{"code": {"c"}}
+
+	tests := map[string]struct {
+		browser  *stubBrowser
+		callback *stubCallback
+		want     url.Values
+		wantErr  string
+	}{
+		"redirect after the browser command ends": {
+			browser: &stubBrowser{}, callback: &stubCallback{query: query}, want: query,
+		},
+		"redirect while the browser command runs": {
+			browser: &stubBrowser{staysOpen: true}, callback: &stubCallback{query: query}, want: query,
+		},
+		"browser does not open": {
+			browser: &stubBrowser{err: errStub}, callback: &stubCallback{},
+			wantErr: "open browser: stub failure",
+		},
+		"wait fails while the browser command runs": {
+			browser: &stubBrowser{staysOpen: true}, callback: &stubCallback{waitErr: errStub},
+			wantErr: "wait for callback: stub failure",
+		},
 	}
-	callback := &stubCallback{redirect: "http://127.0.0.1:4242/cb"}
 
-	resolved, err := openCodeBrowser(t.Context(), browser, cfg, callback, "s", oauth2.GenerateVerifier(), nil)
-	require.NoError(t, err)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	assert.Equal(t, "http://127.0.0.1:4242/cb", resolved.RedirectURL)
-	assert.Equal(t, "http://127.0.0.1:0/cb", cfg.RedirectURL, "the caller's config is not changed")
+			got, err := awaitRedirect(t.Context(), tt.browser, tt.callback, page)
+			assert.Equal(t, page, tt.browser.opened)
+			assert.Equal(t, tt.want, got)
 
-	parsed, err := url.Parse(browser.opened)
-	require.NoError(t, err)
-	assert.Equal(t, "http://127.0.0.1:4242/cb", parsed.Query().Get("redirect_uri"))
+			if tt.wantErr != "" {
+				require.EqualError(t, err, tt.wantErr)
 
-	_, err = openCodeBrowser(t.Context(), &stubBrowser{err: errStub}, cfg, callback, "s", "v", nil)
-	require.ErrorIs(t, err, errStub)
+				return
+			}
+
+			require.NoError(t, err)
+		})
+	}
+}
+
+// TestAwaitRedirectStopsWhenCanceled checks that Ctrl-C ends the wait, although
+// the browser command still runs. It is not reported as a browser failure.
+func TestAwaitRedirectStopsWhenCanceled(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := awaitRedirect(ctx, &stubBrowser{staysOpen: true}, &stubCallback{}, "https://git.example.com")
+	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorContains(t, err, "wait for callback")
 }
 
 // TestAcquireCodeClosesTheCallbackOnEveryPath checks the listener never leaks.
