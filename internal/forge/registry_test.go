@@ -254,40 +254,16 @@ func TestGitHubClientWaitsForOperatorKeys(t *testing.T) {
 	}
 }
 
-// TestGitHubHintNamesBothKeys checks the recovery path is actionable.
-//
-// The hint is the whole error a user sees, so it has to name the exact Git
-// config keys for the host that failed rather than describing the problem.
-// GitHub rejects the browser grant without the secret, so naming the client ID
-// alone would send a user through the consent screen into a failed exchange.
-func TestGitHubHintNamesBothKeys(t *testing.T) {
-	t.Parallel()
-
-	const gitURL = "https://github.com"
-
-	detected := Detect(New(), "github.com", "")
-
-	assert.Equal(t, KindGitHub, detected.Kind)
-	assert.Equal(
-		t,
-		"Set Git config keys credential.https://github.com.oauthClientId"+
-			" and credential.https://github.com.oauthClientSecret.",
-		detected.ConfigKeyHint(gitURL),
-	)
-}
-
 // TestGistHintRegistersOnGitHub checks a gist is sent to the right form.
 //
 // gist.github.com has no application settings of its own, so the form is on
-// github.com while the keys still belong to the host that was asked.
+// github.com.
 func TestGistHintRegistersOnGitHub(t *testing.T) {
 	t.Parallel()
 
 	detected := Detect(New(), "gist.github.com", "")
-	hint := detected.SetupHint("https://gist.github.com")
 
-	assert.Contains(t, hint, "https://github.com/settings/applications/new")
-	assert.Contains(t, hint, "credential.https://gist.github.com.oauthClientId")
+	assert.Contains(t, detected.RegistrationHint(), "https://github.com/settings/applications/new")
 }
 
 // TestKindStringNamesEveryConstant checks the checksum linter's contract.

@@ -71,7 +71,7 @@ const (
 	// scopeWriteRepository is a GitLab-shaped scope name.
 	scopeWriteRepository = "write_repository"
 
-	// keyJoinCount is the key count that gets "and" between the two names.
+	// keyJoinCount is the most key names that are joined without a comma.
 	keyJoinCount = 2
 )
 
@@ -96,7 +96,7 @@ func (r *resolution) missingConfig(hint string) error {
 //
 // A derived self-hosted client is refined with published RFC 8414 metadata
 // when the provider offers it. Incomplete clients return a missing-config error
-// whose hint says where to register an application and which keys record it.
+// whose hint names every missing key.
 //
 // Parameters:
 //   - ctx: cancellation and request scope, used for metadata discovery.
@@ -132,8 +132,9 @@ func resolve(
 
 	partial := newResolution(detected, client, gitURL, overrides)
 
-	if configIncomplete(client) {
-		err = partial.missingConfig(missingConfigHint(detected, client, gitURL))
+	missing := client.MissingKeys(gitURL)
+	if len(missing) > 0 {
+		err = partial.missingConfig(missingConfigHint(detected, client, missing))
 
 		return partial, err
 	}
@@ -190,8 +191,10 @@ func resolveClient(
 	client = overridden.Client
 
 	// The forge's rule covers its own token endpoint. A host that is only named
-	// like the forge can have another one, which may need no secret.
-	if !sameEndpoint(client.Endpoint.TokenURL, forgeTokenURL) {
+	// like the forge can have another one, which may need no secret. An empty one
+	// names no other server.
+	tokenURL := client.Endpoint.TokenURL
+	if tokenURL != "" && !sameEndpoint(tokenURL, forgeTokenURL) {
 		client.SecretRequired = false
 	}
 
@@ -542,47 +545,35 @@ func parseExpiryMargin(value string) (time.Duration, bool) {
 	return parsed, true
 }
 
-// configIncomplete reports whether the client cannot start an OAuth grant.
+// missingConfigHint tells the operator which keys to set.
+//
+// A client without an ID has no application behind it, so the hint starts with
+// where to register one.
 //
 // Parameters:
-//   - client: client after overrides.
-//
-// Returns:
-//   - bool: true when the client ID or either endpoint URL is empty.
-func configIncomplete(client forge.Client) bool {
-	return client.ClientID == "" ||
-		client.Endpoint.AuthURL == "" ||
-		client.Endpoint.TokenURL == ""
-}
-
-// missingConfigHint selects operator guidance for an incomplete client.
-//
-// A client with no ID has no application behind it yet, and this program ships
-// none, so the operator is told where to register one before the keys are
-// named. A client that already has an ID only lacks endpoints, so naming those
-// keys is the more useful guidance.
-//
-// Parameters:
-//   - detected: host classification used to choose the hint.
+//   - detected: host classification.
 //   - client: incomplete client.
-//   - gitURL: Git remote URL inserted into the hint.
+//   - missing: full names of the keys the client lacks.
 //
 // Returns:
 //   - string: operator guidance.
 func missingConfigHint(
 	detected forge.Detected,
 	client forge.Client,
-	gitURL string,
+	missing []string,
 ) string {
-	if client.ClientID == "" {
-		return detected.SetupHint(gitURL)
+	noun := "key "
+	if len(missing) > 1 {
+		noun = "keys "
 	}
 
-	return ensureMentions(
-		detected.ConfigKeyHint(gitURL),
-		"oauthAuthURL",
-		"oauthTokenURL",
-	)
+	keys := "Git config " + noun + joinKeys(missing) + "."
+
+	if client.ClientID == "" {
+		return detected.RegistrationHint() + " Then set " + keys
+	}
+
+	return "Set " + keys
 }
 
 // ignoredHint names the keys that were set but not used, and says why.
@@ -624,49 +615,21 @@ func refusalHint(err error, client forge.Client) string {
 	return " " + hint
 }
 
-// ensureMentions appends key names that hint does not already contain.
-//
-// Parameters:
-//   - hint: existing guidance sentence.
-//   - keys: config key names to mention when absent.
-//
-// Returns:
-//   - string: hint, with missing key names appended.
-func ensureMentions(hint string, keys ...string) string {
-	missing := make([]string, 0, len(keys))
-
-	for _, key := range keys {
-		if strings.Contains(hint, key) {
-			continue
-		}
-
-		missing = append(missing, key)
-	}
-
-	if len(missing) == 0 {
-		return hint
-	}
-
-	return hint + " Also set " + joinKeys(missing) + "."
-}
-
-// joinKeys renders one or two key names for a hint sentence.
+// joinKeys renders key names for a sentence.
 //
 // Parameters:
 //   - keys: key names. Empty yields an empty string.
 //
 // Returns:
-//   - string: one name, or two names joined with "and".
+//   - string: "a", "a and b", or "a, b, and c".
 func joinKeys(keys []string) string {
-	if len(keys) == 1 {
-		return keys[0]
+	if len(keys) <= keyJoinCount {
+		return strings.Join(keys, " and ")
 	}
 
-	if len(keys) == keyJoinCount {
-		return keys[0] + " and " + keys[1]
-	}
+	last := len(keys) - 1
 
-	return strings.Join(keys, ", ")
+	return strings.Join(keys[:last], ", ") + ", and " + keys[last]
 }
 
 // oauthConfig copies client fields into an oauth2 config.

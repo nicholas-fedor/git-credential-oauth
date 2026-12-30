@@ -136,93 +136,43 @@ func TestKindProfileFacts(t *testing.T) {
 	}
 }
 
-// TestSetupHintSaysWhereToRegisterAndWhatToSet pins every family's guidance.
+// TestRegistrationHintSaysWhereToRegister pins every family's guidance.
 //
 // This program ships no application, so the hint is how a first-time user
-// learns to register one. It is written out in full for each family because a
-// wrong form path or a missing key leaves them with nothing else to go on.
-func TestSetupHintSaysWhereToRegisterAndWhatToSet(t *testing.T) {
+// learns to register one. A wrong form path leaves them with nothing else to go
+// on.
+func TestRegistrationHintSaysWhereToRegister(t *testing.T) {
 	t.Parallel()
 
-	const (
-		host   = "git.example.com"
-		gitURL = "https://git.example.com"
-
-		clientKey = "credential.https://git.example.com.oauthClientId"
-		secretKey = "credential.https://git.example.com.oauthClientSecret"
-		urlKeys   = "credential.https://git.example.com.oauthAuthURL, and " +
-			"credential.https://git.example.com.oauthTokenURL"
-
-		generic = "Register an OAuth application on this host with redirect URI " +
-			"http://127.0.0.1."
-		idAndSecret = " Then set Git config keys " + clientKey + " and " + secretKey + "."
-	)
+	const generic = "Register an OAuth application on this host with redirect URI " +
+		"http://127.0.0.1."
 
 	want := map[Kind]string{
-		KindUnknown: generic + " Then set Git config key " + clientKey + ".",
+		KindUnknown: generic,
 		KindGitHub: "Register an OAuth application at " +
 			"https://github.com/settings/applications/new with callback URL " +
-			"http://127.0.0.1." + idAndSecret,
+			"http://127.0.0.1.",
 		KindGitHubEnterprise: "Register an OAuth application at " +
 			"https://git.example.com/settings/applications/new with callback URL " +
-			"http://127.0.0.1." + idAndSecret,
+			"http://127.0.0.1.",
 		KindGitLab: "Register an OAuth application at " +
 			"https://git.example.com/-/user_settings/applications with redirect URI " +
 			"http://127.0.0.1, Confidential cleared, and the read_repository and " +
-			"write_repository scopes. Then set Git config key " + clientKey + ".",
-		KindGitea: generic + " Then set Git config keys " + clientKey + ", " +
-			urlKeys + ".",
+			"write_repository scopes.",
+		KindGitea: generic,
 		KindBitbucket: "Add an OAuth consumer under your Bitbucket workspace " +
 			"settings with callback URL http://127.0.0.1 and repository read and " +
-			"write permissions." + idAndSecret,
+			"write permissions.",
 		KindGoogleSource: "Create an OAuth client ID of type Desktop app at " +
-			"https://console.developers.google.com/auth/clients." + idAndSecret,
+			"https://console.developers.google.com/auth/clients.",
 	}
 
 	require.Len(t, want, len(allKinds), "every family has pinned guidance")
 
 	for _, kind := range allKinds {
-		detected := Detected{Host: host, Kind: kind}
-
-		assert.Equal(t, want[kind], detected.SetupHint(gitURL), "kind %s", kind)
-	}
-}
-
-// TestSetupHintNamesNoOtherProject checks the guidance stands on its own.
-//
-// A hint that linked to another project's issue tracker would send this
-// program's users there for support.
-func TestSetupHintNamesNoOtherProject(t *testing.T) {
-	t.Parallel()
-
-	for _, kind := range allKinds {
 		detected := Detected{Host: "git.example.com", Kind: kind}
-		hint := detected.SetupHint("https://git.example.com")
 
-		assert.NotContains(t, hint, "/issues/", "kind %s", kind)
-	}
-}
-
-// TestSecretFamiliesNameTheSecretKey checks the key hint follows the profile.
-//
-// The hint names the secret even where the forge calls it optional, because the
-// application comes with one.
-func TestSecretFamiliesNameTheSecretKey(t *testing.T) {
-	t.Parallel()
-
-	const gitURL = "https://git.example.com"
-
-	for _, kind := range allKinds {
-		detected := Detected{Host: "git.example.com", Kind: kind}
-		hint := detected.ConfigKeyHint(gitURL)
-
-		assert.Contains(t, hint, "oauthClientId", "kind %s", kind)
-
-		if kind.profile().secret != secretNone {
-			assert.Contains(t, hint, "oauthClientSecret", "kind %s", kind)
-		} else {
-			assert.NotContains(t, hint, "oauthClientSecret", "kind %s", kind)
-		}
+		assert.Equal(t, want[kind], detected.RegistrationHint(), "kind %s", kind)
 	}
 }
 

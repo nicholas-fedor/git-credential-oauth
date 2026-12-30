@@ -55,65 +55,7 @@ const (
 		"https://console.developers.google.com/auth/clients."
 )
 
-// ConfigKeyHint names the Git config keys needed when OAuth settings are
-// missing.
-//
-// The hint always mentions the oauthClientId key for the remote URL. Kinds
-// whose application comes with a secret also mention oauthClientSecret. Gitea
-// also mentions oauthAuthURL and oauthTokenURL.
-//
-// Parameters:
-//   - gitURL: Git remote URL used as the credential section, such as
-//     https://gitlab.example.com.
-//
-// Returns:
-//   - hint: sentence listing the Git config keys to set.
-func (d Detected) ConfigKeyHint(gitURL string) string {
-	return "Set " + d.configKeys(gitURL) + "."
-}
-
-// SetupHint returns operator instructions when the host has no OAuth
-// application configured.
-//
-// This program ships no application for the host, so the operator registers
-// their own. The hint is the whole error they see, which is why it says where
-// to register and then names the Git config keys that record the result.
-//
-// Parameters:
-//   - gitURL: Git remote URL used as the credential section, such as
-//     https://github.com.
-//
-// Returns:
-//   - hint: where to register an application, then the keys to set.
-func (d Detected) SetupHint(gitURL string) string {
-	return d.registrationHint() + " Then set " + d.configKeys(gitURL) + "."
-}
-
-// configKeys names the Git config keys an unconfigured host needs.
-//
-// Parameters:
-//   - gitURL: Git remote URL used as the credential section.
-//
-// Returns:
-//   - string: "Git config key" or "Git config keys" followed by the full key
-//     names, without a trailing period.
-func (d Detected) configKeys(gitURL string) string {
-	clientKey := credentialKey(gitURL, keyOAuthClientID)
-
-	switch {
-	case d.Kind.profile().secret != secretNone:
-		return "Git config keys " + clientKey +
-			" and " + credentialKey(gitURL, keyOAuthClientSecret)
-	case d.Kind.profile().clientID != "":
-		return "Git config keys " + clientKey +
-			", " + credentialKey(gitURL, keyOAuthAuthURL) +
-			", and " + credentialKey(gitURL, keyOAuthTokenURL)
-	default:
-		return "Git config key " + clientKey
-	}
-}
-
-// registrationHint says where an operator registers an application.
+// RegistrationHint says where an operator registers an application.
 //
 // gist.github.com has no application form of its own, so every public GitHub
 // host is sent to github.com.
@@ -123,7 +65,7 @@ func (d Detected) configKeys(gitURL string) string {
 //
 // Returns:
 //   - string: one sentence naming the form and the redirect to register.
-func (d Detected) registrationHint() string {
+func (d Detected) RegistrationHint() string {
 	switch d.Kind.profile().setup {
 	case setupGitHub:
 		return gitHubSetupHint(hostGitHub)
