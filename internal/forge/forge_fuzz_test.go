@@ -13,9 +13,8 @@ import (
 
 // FuzzParseChallenge checks the realm invariants on arbitrary header text.
 //
-// The seed corpus holds inputs that previously broke realm extraction: a
-// carriage return injected into a realm, and a bare unquoted token with no
-// challenge scheme in front of it.
+// The seed "reAlm=\r0" is a realm with a carriage return and no challenge scheme
+// in front of it. The other seeds are challenges that a server may send.
 //
 // Parameters:
 //   - f: fuzzing handle.

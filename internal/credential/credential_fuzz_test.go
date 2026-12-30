@@ -35,10 +35,9 @@ func roundTrip(t *testing.T, request Request) Request {
 
 // FuzzParse checks the two transcript invariants on arbitrary input.
 //
-// The seed corpus holds the two inputs that previously broke them:
-// "url=%0A" injected a newline into an emitted value, and "url=A:\r\r"
-// changed the parsed protocol on a second pass because only one carriage
-// return was stripped.
+// Two seeds target the invariants. "url=%0A" decodes to a newline, which must not
+// reach an emitted value. "url=A:\r\r" ends in two carriage returns, and
+// stripping only one would change the protocol on the second pass.
 //
 // Parameters:
 //   - f: fuzzing handle.

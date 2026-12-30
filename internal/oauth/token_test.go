@@ -12,13 +12,8 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// TestFromRefreshCarriesForwardANonRotatingToken is the regression this guards.
-//
-// Most providers do not rotate refresh tokens, and a token endpoint that does
-// not rotate simply omits refresh_token from its response. Copying the response
-// verbatim would empty the stored token, so the next request would have nothing
-// to refresh with and the user would face an interactive authorization every
-// time the access token expired.
+// TestFromRefreshCarriesForwardANonRotatingToken checks the previous refresh
+// token is kept when the response has none.
 func TestFromRefreshCarriesForwardANonRotatingToken(t *testing.T) {
 	t.Parallel()
 

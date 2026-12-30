@@ -153,30 +153,27 @@ func TestPlanUnconfigureUsesFixedValue(t *testing.T) {
 	}
 }
 
-// TestPlanUnconfigureCoversEmptyAndLegacyCache checks the two special values.
-func TestPlanUnconfigureCoversEmptyAndLegacyCache(t *testing.T) {
+// TestPlanUnconfigureCoversEmptyAndCache checks the reset and the cache helper
+// are removed exactly as they are installed.
+func TestPlanUnconfigureCoversEmptyAndCache(t *testing.T) {
 	t.Parallel()
 
 	removed := removedValues(PlanUnconfigure())
 
 	assert.Contains(t, removed, "", "empty-string reset")
-	assert.Contains(t, removed, "cache --timeout 21600", "legacy cache timeout form")
-	assert.NotContains(t, removed, "cache", "bare cache is not the legacy form")
+	assert.Contains(t, removed, "cache --timeout 21600", "cache with its timeout")
+	assert.NotContains(t, removed, "cache", "cache is never installed without its timeout")
 }
 
-// TestPlanUnconfigureRemovesTheSingleDashDeviceForm checks a leftover line goes.
-//
-// The upstream helper writes "oauth -device", and so did this program before
-// the flag spelling was corrected. This program rejects that line on every
-// request, so unconfigure has to remove it even though configure never writes
-// it.
+// TestPlanUnconfigureRemovesTheSingleDashDeviceForm checks the line that
+// the upstream helper writes is removed, and is never installed.
 func TestPlanUnconfigureRemovesTheSingleDashDeviceForm(t *testing.T) {
 	t.Parallel()
 
 	removed := removedValues(PlanUnconfigure())
 
 	assert.Contains(t, removed, "oauth --device", "the form configure writes")
-	assert.Contains(t, removed, "oauth -device", "the form it used to write")
+	assert.Contains(t, removed, "oauth -device", "the form the upstream helper writes")
 
 	for _, storage := range []Storage{StorageNone, StorageCache} {
 		installed, err := PlanConfigure(Options{Storage: storage, GOOS: "linux", Device: true})
