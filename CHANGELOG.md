@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Name only the missing keys in the setup message by @nicholas-fedor in [#160](https://github.com/nicholas-fedor/git-credential-oauth/pull/160)
 - Take the redirect while the browser command still runs by @nicholas-fedor in [#158](https://github.com/nicholas-fedor/git-credential-oauth/pull/158)
 - Keep the device sign-in alive when a connection is lost by @nicholas-fedor in [#156](https://github.com/nicholas-fedor/git-credential-oauth/pull/156)
 
