@@ -408,7 +408,7 @@ func warnInvalidMargin(ctx context.Context, log Logger, raw string) {
 // Parameters:
 //   - ctx: cancellation and request scope.
 //   - log: destination. Nil skips the warning.
-//   - kind: forge family. Only Gitea and Forgejo warn.
+//   - kind: forge family.
 //   - scopes: configured scope names.
 func noteScopeShape(
 	ctx context.Context,
@@ -416,7 +416,7 @@ func noteScopeShape(
 	kind forge.Kind,
 	scopes []string,
 ) {
-	matched := offendingScopes(kind, scopes)
+	matched := kind.ForeignScopes(scopes)
 	if log == nil || len(matched) == 0 {
 		return
 	}

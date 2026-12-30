@@ -63,16 +63,8 @@ type resolution struct {
 	MarginInvalid bool
 }
 
-const (
-	// scopeReadRepository is a GitLab-shaped scope name.
-	scopeReadRepository = "read_repository"
-
-	// scopeWriteRepository is a GitLab-shaped scope name.
-	scopeWriteRepository = "write_repository"
-
-	// keyJoinCount is the most key names that are joined without a comma.
-	keyJoinCount = 2
-)
+// keyJoinCount is the most key names that are joined without a comma.
+const keyJoinCount = 2
 
 // missingConfig returns the error for a request that needs another key.
 //
@@ -715,40 +707,4 @@ func loginHint(username string, kind forge.Kind) []oauth2.AuthCodeOption {
 	}
 
 	return []oauth2.AuthCodeOption{oauth2.SetAuthURLParam(param, username)}
-}
-
-// offendingScopes returns GitLab-shaped scopes on a Gitea or Forgejo host.
-//
-// Parameters:
-//   - kind: forge family. Other kinds yield nil.
-//   - scopes: configured scope names.
-//
-// Returns:
-//   - []string: scopes that contain read_repository or write_repository.
-func offendingScopes(kind forge.Kind, scopes []string) []string {
-	if kind != forge.KindGitea {
-		return nil
-	}
-
-	var matched []string
-
-	for _, scope := range scopes {
-		if gitlabShaped(scope) {
-			matched = append(matched, scope)
-		}
-	}
-
-	return matched
-}
-
-// gitlabShaped reports whether scope contains a GitLab repository scope name.
-//
-// Parameters:
-//   - scope: one scope string.
-//
-// Returns:
-//   - bool: true when scope contains read_repository or write_repository.
-func gitlabShaped(scope string) bool {
-	return strings.Contains(scope, scopeReadRepository) ||
-		strings.Contains(scope, scopeWriteRepository)
 }

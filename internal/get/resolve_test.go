@@ -711,14 +711,3 @@ func TestOAuthConfigCopiesTheScopes(t *testing.T) {
 	assert.Equal(t, "a", client.Scopes[0])
 	assert.Equal(t, "http://127.0.0.1:1", cfg.RedirectURL)
 }
-
-// TestOffendingScopesOnlyFlagsGitea covers the scope-shape warning.
-func TestOffendingScopesOnlyFlagsGitea(t *testing.T) {
-	t.Parallel()
-
-	scopes := []string{"read_repository", "write:repository", "x-write_repository"}
-
-	assert.Equal(t, []string{"read_repository", "x-write_repository"}, offendingScopes(forge.KindGitea, scopes))
-	assert.Nil(t, offendingScopes(forge.KindGitLab, scopes))
-	assert.Nil(t, offendingScopes(forge.KindGitea, []string{"read:repository"}))
-}
