@@ -176,6 +176,24 @@ func TestRegistrationHintSaysWhereToRegister(t *testing.T) {
 	}
 }
 
+// TestForeignScopes checks that only Gitea and Forgejo report GitLab's scope
+// names, also inside a longer name.
+func TestForeignScopes(t *testing.T) {
+	t.Parallel()
+
+	scopes := []string{"read_repository", "write:repository", "x-write_repository"}
+
+	for _, kind := range allKinds {
+		var want []string
+		if kind == KindGitea {
+			want = []string{"read_repository", "x-write_repository"}
+		}
+
+		assert.Equal(t, want, kind.ForeignScopes(scopes), "kind %s", kind)
+		assert.Nil(t, kind.ForeignScopes(kind.profile().scopes), "kind %s accepts its own scopes", kind)
+	}
+}
+
 // TestUndeclaredKindBehavesAsUnknown checks the table bounds.
 //
 // An out-of-range kind must degrade rather than panic, so a bad value read

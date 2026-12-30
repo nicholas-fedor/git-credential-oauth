@@ -5,6 +5,7 @@ package forge
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -62,6 +63,11 @@ type kindProfile struct {
 
 	// scopes are the access Git needs, in the family's own scope names.
 	scopes []string
+
+	// foreignScopes are another family's names for the same access, which operators
+	// set by mistake. The warning about them names Gitea, Forgejo and GitLab, so an
+	// entry for another family needs new wording there.
+	foreignScopes []string
 
 	// setup selects the registration guidance for the family.
 	setup setupHint
@@ -175,9 +181,10 @@ var kindProfiles = [kindCount]kindProfile{
 		},
 	},
 	KindGitea: {
-		clientID: universalGiteaClientID,
-		scopes:   []string{scopeReadRepoColon, scopeWriteRepoColon},
-		bearer:   true,
+		clientID:      universalGiteaClientID,
+		scopes:        []string{scopeReadRepoColon, scopeWriteRepoColon},
+		foreignScopes: []string{scopeReadRepository, scopeWriteRepository},
+		bearer:        true,
 		paths: endpointPaths{
 			authorize: pathOAuthAuthorize,
 			token:     pathOAuthAccessToken,
@@ -222,6 +229,27 @@ func (k Kind) DefaultUsername() string {
 	}
 
 	return username
+}
+
+// ForeignScopes returns the scopes that contain another family's scope name.
+//
+// Parameters:
+//   - scopes: configured scope names.
+//
+// Returns:
+//   - []string: matching scopes in the given order. Nil when there are none.
+func (k Kind) ForeignScopes(scopes []string) []string {
+	names := k.profile().foreignScopes
+
+	var matched []string
+
+	for _, scope := range scopes {
+		if slices.ContainsFunc(names, func(name string) bool { return strings.Contains(scope, name) }) {
+			matched = append(matched, scope)
+		}
+	}
+
+	return matched
 }
 
 // IsSelfHosted reports whether endpoints can be derived for the family.
