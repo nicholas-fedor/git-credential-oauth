@@ -4,9 +4,13 @@
 package oauth
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -34,6 +38,25 @@ type Doer interface {
 type doerTransport struct {
 	doer Doer
 }
+
+// answerTransport sends requests through a client and reads the whole answer
+// before it returns.
+//
+// The oauth2 package reports a failed read as text only. A read that fails here is
+// a failed request instead, which keeps the cause.
+type answerTransport struct {
+	client *http.Client
+}
+
+// noAnswerError marks a request that got no complete answer. It has the text of its
+// cause.
+type noAnswerError struct {
+	cause error
+}
+
+// answerLimit is the most bytes read from an answer, which is the limit of the
+// oauth2 package.
+const answerLimit = 1 << 20
 
 // requestTimeout bounds a single OAuth exchange.
 //
@@ -66,6 +89,70 @@ func (t doerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
+// CloseIdleConnections closes the idle connections of the client.
+//
+// [http.Client.CloseIdleConnections] calls it.
+func (t answerTransport) CloseIdleConnections() {
+	t.client.CloseIdleConnections()
+}
+
+// RoundTrip sends req, follows its redirects, and reads the answer.
+//
+// Parameters:
+//   - req: request to send.
+//
+// Returns:
+//   - *[http.Response]: response with its body in memory.
+//   - error: refused redirect, or a noAnswerError when the request or the read
+//     fails.
+func (t answerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	//nolint:gosec // A transport sends the request that it is given.
+	resp, err := t.client.Do(req)
+	if err != nil {
+		// The client that uses this transport adds the method and URL again.
+		if failed, matched := errors.AsType[*url.Error](err); matched {
+			err = failed.Err
+		}
+
+		// Only a refused redirect has both a response and an error.
+		if resp != nil {
+			_ = resp.Body.Close()
+
+			return nil, fmt.Errorf("follow redirect: %w", err)
+		}
+
+		return nil, noAnswerError{cause: err}
+	}
+
+	received := resp.Body
+	defer func() { _ = received.Close() }()
+
+	body, err := io.ReadAll(io.LimitReader(received, answerLimit))
+	if err != nil {
+		return nil, noAnswerError{cause: fmt.Errorf("read answer: %w", err)}
+	}
+
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+
+	return resp, nil
+}
+
+// Error returns the text of the cause.
+//
+// Returns:
+//   - string: text of the cause.
+func (e noAnswerError) Error() string {
+	return e.cause.Error()
+}
+
+// Unwrap returns the cause.
+//
+// Returns:
+//   - error: reason that there is no answer.
+func (e noAnswerError) Unwrap() error {
+	return e.cause
+}
+
 // boundClient returns a copy of client that is safe for OAuth requests.
 //
 // A client with no timeout gets a 2-minute one. A redirect to a cleartext URL or
@@ -93,9 +180,9 @@ func boundClient(client *http.Client) *http.Client {
 // withDoer returns ctx bound to doer as the oauth2 HTTP client.
 //
 // A nil doer leaves ctx unchanged. Any Doer other than a [http.Client] is
-// wrapped in a client whose transport calls Do. Either way the client that
-// reaches oauth2 has a timeout and follows redirects only to https on the same
-// host.
+// wrapped in a client whose transport calls Do. Either way a request has a timeout
+// and follows redirects only to https on the same host. It fails with a
+// noAnswerError when it gets no complete answer.
 //
 // Parameters:
 //   - ctx: parent context.
@@ -113,5 +200,7 @@ func withDoer(ctx context.Context, doer Doer) context.Context {
 		client = &http.Client{Transport: doerTransport{doer: doer}}
 	}
 
-	return context.WithValue(ctx, oauth2.HTTPClient, boundClient(client))
+	return context.WithValue(ctx, oauth2.HTTPClient, &http.Client{
+		Transport: answerTransport{client: boundClient(client)},
+	})
 }
