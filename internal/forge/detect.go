@@ -3,7 +3,11 @@
 
 package forge
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
+)
 
 const (
 	// prefixGitLab matches a self-hosted GitLab hostname.
@@ -29,7 +33,7 @@ const (
 // Returns:
 //   - detected: kind and host. The host is in lowercase and without port 443.
 func Detect(reg Registry, host, wwwAuth string) Detected {
-	host = canonicalHost(host)
+	host = httpsurl.CanonicalHost(host)
 
 	realm, _ := ParseChallenge(wwwAuth)
 

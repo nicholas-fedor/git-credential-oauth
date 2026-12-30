@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // Opener opens an https URL in the user's browser.
@@ -18,9 +20,6 @@ type Opener struct {
 	// Nil uses xdg-open on Linux, open on macOS, and ShellExecuteW on Windows.
 	launch func(targetURL string) error
 }
-
-// schemeHTTPS is the only URL scheme that is opened.
-const schemeHTTPS = "https"
 
 var (
 	// ErrNoBrowser is returned when the command that opens a browser is not on
@@ -49,14 +48,10 @@ func (o *Opener) Open(ctx context.Context, targetURL string) error {
 	// Encode first, so the URL that is checked is the one that is opened.
 	escaped := escapeURL(targetURL)
 
-	parsed, err := url.Parse(escaped)
+	// The operating system runs a program when it is given a path to one.
+	_, err := httpsurl.Parse(escaped)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errUnsafeURL, err)
-	}
-
-	// The operating system runs a program when it is given a path to one.
-	if parsed.Scheme != schemeHTTPS || parsed.Hostname() == "" {
-		return fmt.Errorf("%w: %q", errUnsafeURL, targetURL)
 	}
 
 	open := o.launch

@@ -19,13 +19,6 @@ type MissingConfigError struct {
 	Hint string
 }
 
-// schemeHTTPS is the only transport a remote or configured endpoint may use.
-//
-// RFC 9700 section 2.6 forbids transmitting an authorization response over an
-// unencrypted connection. RFC 8252 section 7.3 permits http for the loopback
-// redirect only, and that URL is built locally rather than configured.
-const schemeHTTPS = "https"
-
 // ErrMissingConfig is the sentinel for incomplete OAuth configuration.
 var ErrMissingConfig = errors.New("missing oauth configuration")
 
@@ -45,20 +38,6 @@ var errInsecureRemote = errors.New("remote must use https")
 // errMalformedRemote is returned when the host Git asks about is not a host
 // name with an optional port.
 var errMalformedRemote = errors.New("remote host is malformed")
-
-// errInsecureEndpoint is returned when a configured OAuth endpoint is not
-// https.
-//
-// The endpoint receives the authorization code and the access token, so a
-// cleartext scheme would send both in the open.
-var errInsecureEndpoint = errors.New("oauth endpoint must use https")
-
-// errMalformedEndpoint is returned when a configured OAuth endpoint resolves
-// to a URL with no host, or one that does not parse back.
-//
-// Such a URL would fail later inside the OAuth library with a less useful
-// message, so it is refused where the operator's value is first read.
-var errMalformedEndpoint = errors.New("oauth endpoint is malformed")
 
 // errUnscopedEndpoint is returned when an endpoint key that applies to every
 // remote names a server other than the remote.

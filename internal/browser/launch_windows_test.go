@@ -17,6 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 const (
@@ -148,10 +150,10 @@ func TestOpenPassesWholeURL(t *testing.T) {
 			scheme, output := registerStubBrowser(t, urlParameter)
 
 			opener := &Opener{launch: func(targetURL string) error {
-				return launch(scheme + strings.TrimPrefix(targetURL, schemeHTTPS))
+				return launch(scheme + strings.TrimPrefix(targetURL, httpsurl.Scheme))
 			}}
 
-			require.NoError(t, opener.Open(ctx, schemeHTTPS+valid+injected))
+			require.NoError(t, opener.Open(ctx, httpsurl.Scheme+valid+injected))
 
 			var received []byte
 

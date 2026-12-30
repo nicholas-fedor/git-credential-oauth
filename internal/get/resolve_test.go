@@ -15,6 +15,7 @@ import (
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/oauth"
 )
 
@@ -46,7 +47,7 @@ func TestResolveReferenceRejectsCleartext(t *testing.T) {
 				t.Fatalf("resolveReference(%q) = %q, want an insecure error", tt.ref, resolved)
 			}
 
-			require.ErrorIs(t, err, errInsecureEndpoint)
+			require.ErrorIs(t, err, httpsurl.ErrInsecure)
 		})
 	}
 }
@@ -441,7 +442,7 @@ func TestResolveRejectsACleartextEndpointOverride(t *testing.T) {
 		ClientID: "id",
 		TokenURL: "http://github.com/token",
 	})
-	require.ErrorIs(t, err, errInsecureEndpoint)
+	require.ErrorIs(t, err, httpsurl.ErrInsecure)
 }
 
 // TestResolveDerivesASelfHostedGiteaWithoutConfiguration covers the no-setup case.
@@ -586,7 +587,7 @@ func TestApplyEndpointOverrides(t *testing.T) {
 		"device": {DeviceAuthURL: "http://evil.example.com/d"},
 	} {
 		_, err = applyEndpointOverrides(base, gitURL, overrides)
-		require.ErrorIs(t, err, errInsecureEndpoint, "%s endpoint", name)
+		require.ErrorIs(t, err, httpsurl.ErrInsecure, "%s endpoint", name)
 	}
 }
 
@@ -611,18 +612,19 @@ func TestResolveReferenceRejectsAMalformedResult(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
+		want error
 		base string
 		ref  string
 	}{
-		{base: "https:", ref: "//::"},
-		{base: "https:", ref: "/token"},
-		{base: "https://git.example.com", ref: "https:token"},
-		{base: "https://git.example.com", ref: "https://:443/token"},
+		{base: "https:", ref: "//::", want: httpsurl.ErrParse},
+		{base: "https:", ref: "/token", want: httpsurl.ErrMalformed},
+		{base: "https://git.example.com", ref: "https:token", want: httpsurl.ErrMalformed},
+		{base: "https://git.example.com", ref: "https://:443/token", want: httpsurl.ErrMalformed},
 	}
 
 	for _, tt := range tests {
 		_, err := resolveReference(tt.base, tt.ref)
-		require.ErrorIs(t, err, errMalformedEndpoint, "base %q ref %q", tt.base, tt.ref)
+		require.ErrorIs(t, err, tt.want, "base %q ref %q", tt.base, tt.ref)
 	}
 }
 

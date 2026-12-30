@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // metadataServer serves body at the well-known path for host.
@@ -462,7 +464,7 @@ func TestFromMetadataRejectsCleartextEndpoints(t *testing.T) {
 
 			_, err := FromMetadata(KindGitLab, "git.example.com", tt.meta)
 
-			require.ErrorIs(t, err, errInsecureURL)
+			require.ErrorIs(t, err, httpsurl.ErrInsecure)
 		})
 	}
 }

@@ -6,6 +6,8 @@ package get
 import (
 	"net/url"
 	"testing"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // FuzzResolveReference checks a configured endpoint can never be cleartext.
@@ -39,7 +41,7 @@ func FuzzResolveReference(f *testing.F) {
 			t.Fatalf("resolved %q from %q and %q does not parse: %v", resolved, base, ref, parseErr)
 		}
 
-		if parsed.Scheme != schemeHTTPS {
+		if parsed.Scheme != httpsurl.Scheme {
 			t.Fatalf("resolved %q from %q and %q is not https", resolved, base, ref)
 		}
 	})

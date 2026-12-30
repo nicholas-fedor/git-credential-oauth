@@ -3,7 +3,11 @@
 
 package forge
 
-import "golang.org/x/oauth2/endpoints"
+import (
+	"golang.org/x/oauth2/endpoints"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
+)
 
 const (
 	// hostGitHub is the public GitHub host.
@@ -67,7 +71,7 @@ func builtinClients() []Client {
 	clients := make([]Client, 0, len(servers))
 
 	for _, server := range servers {
-		endpoint := server.Kind.profile().paths.endpointAt(schemeHTTPS + "://" + server.Host)
+		endpoint := server.Kind.profile().paths.endpointAt(httpsurl.Scheme + "://" + server.Host)
 
 		clients = append(clients, newClient(server.Host, server.Kind, endpoint))
 	}

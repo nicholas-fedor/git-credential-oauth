@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/nicholas-fedor/git-credential-oauth/internal/forge"
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // Acquire obtains a token, trying refresh before an interactive grant.
@@ -316,7 +316,7 @@ func checkIssuer(issuers []string, authURL string) error {
 
 	for _, issuer := range issuers {
 		parsed, err := url.Parse(issuer)
-		if err != nil || !forge.SameHost(parsed.Host, expected.Host) {
+		if err != nil || !httpsurl.SameHost(parsed.Host, expected.Host) {
 			return fmt.Errorf(
 				"%w: signed in at %q, answered by %q",
 				ErrIssuerMismatch, expected.Host, issuer,

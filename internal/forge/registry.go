@@ -6,6 +6,8 @@ package forge
 import (
 	"slices"
 	"strings"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/httpsurl"
 )
 
 // Registry looks up OAuth clients by host.
@@ -72,7 +74,7 @@ func (t *Table) Lookup(host string) (Client, bool) {
 		return Client{}, false
 	}
 
-	name := canonicalHost(host)
+	name := httpsurl.CanonicalHost(host)
 
 	client, ok := t.byHost[name]
 	if !ok && strings.HasSuffix(name, suffixGoogleSource) {
@@ -103,7 +105,7 @@ func (t *Table) With(entries ...Client) *Table {
 	for _, entry := range entries {
 		cloned := cloneClient(entry)
 
-		cloned.Host = canonicalHost(cloned.Host)
+		cloned.Host = httpsurl.CanonicalHost(cloned.Host)
 
 		if _, exists := next.byHost[cloned.Host]; !exists {
 			next.hosts = append(next.hosts, cloned.Host)
