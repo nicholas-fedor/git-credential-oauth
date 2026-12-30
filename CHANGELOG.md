@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Take the redirect while the browser command still runs by @nicholas-fedor in [#158](https://github.com/nicholas-fedor/git-credential-oauth/pull/158)
 - Keep the device sign-in alive when a connection is lost by @nicholas-fedor in [#156](https://github.com/nicholas-fedor/git-credential-oauth/pull/156)
 
 ## [0.2.0] - 2026-12-25
