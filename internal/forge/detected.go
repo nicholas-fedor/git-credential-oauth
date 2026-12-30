@@ -53,8 +53,8 @@ const (
 
 // RegistrationHint says where an operator registers an application.
 //
-// gist.github.com has no application form of its own, so every public GitHub
-// host is sent to github.com.
+// gist.github.com has no application form of its own, so the hint for it names
+// github.com.
 //
 // Parameters:
 //   - d: detected host. Kind and Host are consulted.
@@ -64,9 +64,7 @@ const (
 func (d Detected) RegistrationHint() string {
 	switch d.Kind.profile().setup {
 	case setupGitHub:
-		return gitHubSetupHint(hostGitHub)
-	case setupGitHubEnterprise:
-		return gitHubSetupHint(d.Host)
+		return gitHubSetupHint(signInHost(d.Host))
 	case setupGitLab:
 		return gitLabSetupHint(d.Host)
 	case setupBitbucket:
@@ -97,7 +95,7 @@ func SecretHint(gitURL string) string {
 // gitHubSetupHint points operators at the GitHub application form.
 //
 // Parameters:
-//   - host: github.com, or the GitHub Enterprise hostname.
+//   - host: GitHub hostname inserted into the form URL.
 //
 // Returns:
 //   - string: setup sentence with the form URL and the callback to register.

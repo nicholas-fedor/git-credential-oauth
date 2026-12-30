@@ -6,6 +6,7 @@ package forge
 import (
 	"net/url"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -93,9 +94,6 @@ func TestNewShipsNoApplicationOfItsOwn(t *testing.T) {
 
 // TestLookupComparesServers checks every spelling of one server is found, and
 // that a name resembling a registered one is not.
-//
-// A registry hit must beat the subdomain-prefix path, so github.com cannot be
-// treated as GitHub Enterprise.
 func TestLookupComparesServers(t *testing.T) {
 	t.Parallel()
 
@@ -278,7 +276,7 @@ func TestKindStringForUndeclaredValue(t *testing.T) {
 	assert.Contains(t, negative.String(), "-1")
 
 	tooLarge := Kind(kindCount)
-	assert.Contains(t, tooLarge.String(), "7")
+	assert.Equal(t, "Kind("+strconv.Itoa(kindCount)+")", tooLarge.String())
 }
 
 // TestKindSumBoundsEveryConstant checks the checksum helper is a real bound.

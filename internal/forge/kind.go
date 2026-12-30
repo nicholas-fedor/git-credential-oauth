@@ -84,11 +84,8 @@ const (
 	// KindUnknown is an unrecognized host.
 	KindUnknown Kind = iota
 
-	// KindGitHub is the public github.com host.
+	// KindGitHub is github.com or a self-hosted GitHub Enterprise Server.
 	KindGitHub
-
-	// KindGitHubEnterprise is a self-hosted GitHub Enterprise Server.
-	KindGitHubEnterprise
 
 	// KindGitLab is a self-hosted or public GitLab instance.
 	KindGitLab
@@ -114,11 +111,8 @@ const (
 	// naming a page, because the family has no known registration form.
 	setupRegister setupHint = iota
 
-	// setupGitHub points at the github.com application form.
+	// setupGitHub points at the GitHub application form on the instance.
 	setupGitHub
-
-	// setupGitHubEnterprise points at the application form on the instance.
-	setupGitHubEnterprise
 
 	// setupGitLab points at the GitLab application form on the instance.
 	setupGitLab
@@ -158,12 +152,6 @@ var kindProfiles = [kindCount]kindProfile{
 		loginHint: loginParamGitHub,
 		scopes:    []string{scopeRepo, scopeGist, scopeWorkflow},
 		setup:     setupGitHub,
-		secret:    secretRequired,
-	},
-	KindGitHubEnterprise: {
-		loginHint: loginParamGitHub,
-		scopes:    []string{scopeRepo, scopeGist, scopeWorkflow},
-		setup:     setupGitHubEnterprise,
 		secret:    secretRequired,
 		paths: endpointPaths{
 			authorize: pathOAuthAuthorize,
@@ -209,13 +197,12 @@ var kindProfiles = [kindCount]kindProfile{
 
 // kindNames holds the identifier name of every declared kind, indexed by value.
 var kindNames = [kindCount]string{
-	KindUnknown:          "KindUnknown",
-	KindGitHub:           "KindGitHub",
-	KindGitHubEnterprise: "KindGitHubEnterprise",
-	KindGitLab:           "KindGitLab",
-	KindGitea:            "KindGitea",
-	KindBitbucket:        "KindBitbucket",
-	KindGoogleSource:     "KindGoogleSource",
+	KindUnknown:      "KindUnknown",
+	KindGitHub:       "KindGitHub",
+	KindGitLab:       "KindGitLab",
+	KindGitea:        "KindGitea",
+	KindBitbucket:    "KindBitbucket",
+	KindGoogleSource: "KindGoogleSource",
 }
 
 // DefaultUsername returns the Git username to emit when the caller omitted one.

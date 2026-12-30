@@ -17,7 +17,8 @@ import (
 //
 // Several public GitLab hosts, such as salsa.debian.org, carry no gitlab.
 // prefix, so the table is the only thing that classifies them. A public server
-// of a self-hosted family must get the client any other server of it gets.
+// of a self-hosted family must get the client any other server of it gets. Only
+// gist.github.com does not, because it signs in at github.com.
 func TestBuiltinHosts(t *testing.T) {
 	t.Parallel()
 
@@ -47,7 +48,7 @@ func TestBuiltinHosts(t *testing.T) {
 		require.True(t, ok, "host %q", host)
 		assert.Equal(t, kind, client.Kind, "host %q", host)
 
-		if !kind.IsSelfHosted() {
+		if !kind.IsSelfHosted() || host == "gist.github.com" {
 			continue
 		}
 
@@ -57,8 +58,7 @@ func TestBuiltinHosts(t *testing.T) {
 	}
 }
 
-// TestVendorEndpoints pins the endpoints of the hosts that nobody can deploy
-// themselves.
+// TestVendorEndpoints pins the endpoints of the hosts that the vendors run.
 //
 // Google Source has no device URL, although the library's Google endpoint names
 // one, because Google does not allow the Gerrit scope there.

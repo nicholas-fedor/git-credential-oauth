@@ -31,7 +31,6 @@ type wantProfile struct {
 var allKinds = []Kind{
 	KindUnknown,
 	KindGitHub,
-	KindGitHubEnterprise,
 	KindGitLab,
 	KindGitea,
 	KindBitbucket,
@@ -71,14 +70,6 @@ func TestKindProfileFacts(t *testing.T) {
 			loginHint:    loginParamGitHub,
 			scopes:       []string{"repo", "gist", "workflow"},
 			registration: setupGitHub,
-			secret:       secretRequired,
-		},
-		{
-			kind:         KindGitHubEnterprise,
-			username:     "oauth2",
-			loginHint:    loginParamGitHub,
-			scopes:       []string{"repo", "gist", "workflow"},
-			registration: setupGitHubEnterprise,
 			selfHosted:   true,
 			secret:       secretRequired,
 		},
@@ -150,9 +141,6 @@ func TestRegistrationHintSaysWhereToRegister(t *testing.T) {
 	want := map[Kind]string{
 		KindUnknown: generic,
 		KindGitHub: "Register an OAuth application at " +
-			"https://github.com/settings/applications/new with callback URL " +
-			"http://127.0.0.1.",
-		KindGitHubEnterprise: "Register an OAuth application at " +
 			"https://git.example.com/settings/applications/new with callback URL " +
 			"http://127.0.0.1.",
 		KindGitLab: "Register an OAuth application at " +
