@@ -318,18 +318,14 @@ func TestGetCompletesABuiltInHostFromOperatorKeys(t *testing.T) {
 	t.Parallel()
 
 	values := map[string]string{
-		"credential.oauthClientId":     "operator-id",
-		"credential.oauthClientSecret": "operator-secret",
+		credential.ConfigClientID:     "operator-id",
+		credential.ConfigClientSecret: "operator-secret",
 	}
 
 	cfg := mockGet.NewMockConfigReader(t)
 	cfg.EXPECT().
-		Get(mock.Anything, mock.Anything, "https://github.com").
-		RunAndReturn(func(_ context.Context, key, _ string) (string, bool, error) {
-			value, found := values[key]
-
-			return value, found, nil
-		})
+		Get(mock.Anything, "https://github.com", mock.Anything).
+		Return(values, nil)
 
 	var got oauth2.Config
 
@@ -383,7 +379,7 @@ func unsetConfig(t *testing.T, err error) *mockGet.MockConfigReader {
 	cfg := mockGet.NewMockConfigReader(t)
 	cfg.EXPECT().
 		Get(mock.Anything, mock.Anything, mock.Anything).
-		Return("", false, err)
+		Return(nil, err)
 
 	return cfg
 }

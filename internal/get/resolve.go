@@ -20,6 +20,8 @@ import (
 )
 
 // configOverrides holds git config values already read for one URL.
+//
+// An empty value means the key is unset.
 type configOverrides struct {
 	ClientID      string
 	ClientSecret  string
@@ -33,21 +35,6 @@ type configOverrides struct {
 	// Ignored lists the full keys whose value was dropped because it has no host
 	// scope.
 	Ignored []string
-
-	ClientIDFound      bool
-	ClientSecretFound  bool
-	ScopesFound        bool
-	AuthURLFound       bool
-	TokenURLFound      bool
-	DeviceAuthURLFound bool
-	RedirectURLFound   bool
-	ExpiryMarginFound  bool
-}
-
-// applied is a client after git config overrides.
-type applied struct {
-	RedirectURL string
-	Client      forge.Client
 }
 
 // resolvedClient is the client the grant will use, and why published metadata
@@ -57,8 +44,7 @@ type resolvedClient struct {
 	// not exist.
 	MetadataErr error
 
-	RedirectURL string
-	Client      forge.Client
+	Client forge.Client
 }
 
 // resolution is a pure OAuth client ready for acquisition or a config error.
@@ -153,13 +139,13 @@ func resolve(
 		return partial, err
 	}
 
-	partial.Config = oauthConfig(client, resolved.RedirectURL)
+	partial.Config = oauthConfig(client, overrides.RedirectURL)
 	partial.Input = oauthInput(req, detected, client, overrides, opts)
 
 	return partial, nil
 }
 
-// resolveClient produces the client and redirect the grant will use.
+// resolveClient produces the client the grant will use.
 //
 // Lookup, derivation, metadata discovery, and operator overrides are applied
 // in that order, because each step refines the one before it: a derived client
@@ -175,9 +161,9 @@ func resolve(
 //   - overrides: git config values already read for the URL.
 //
 // Returns:
-//   - resolvedClient: forge client with every applied change, its redirect, and
-//     why published metadata was not used. A bad configured endpoint leaves the
-//     redirect and the configured endpoints out.
+//   - resolvedClient: forge client with every applied change, and why published
+//     metadata was not used. A bad configured endpoint leaves the configured
+//     endpoints out.
 //   - error: derive failure or a bad configured endpoint.
 func resolveClient(
 	ctx context.Context,
@@ -203,8 +189,7 @@ func resolveClient(
 	overridden, err := applyOverrides(client, gitURL, overrides)
 	resolved := resolvedClient{
 		MetadataErr: metadataErr,
-		RedirectURL: overridden.RedirectURL,
-		Client:      overridden.Client,
+		Client:      overridden,
 	}
 
 	if err != nil {
@@ -254,7 +239,7 @@ func newResolution(
 		Scopes:        slices.Clone(resolved.Client.Scopes),
 		Ignored:       overrides.Ignored,
 		Margin:        margin,
-		MarginInvalid: overrides.ExpiryMarginFound && !marginUsable,
+		MarginInvalid: !marginUsable,
 	}
 }
 
@@ -366,7 +351,7 @@ func discoverEndpoints(
 	return published, nil
 }
 
-// applyOverrides copies client and applies found git config values.
+// applyOverrides copies client and applies the git config values that are set.
 //
 // Scope values are split on whitespace. Endpoint overrides are resolved
 // against gitURL.
@@ -374,48 +359,42 @@ func discoverEndpoints(
 // Parameters:
 //   - client: base client.
 //   - gitURL: absolute Git remote root used to resolve relative URLs.
-//   - overrides: git config values. Unset keys are ignored.
+//   - overrides: git config values. Unset keys change nothing.
 //
 // Returns:
-//   - applied: updated client and redirect URL. After an error, the client
-//     without the endpoint overrides.
+//   - forge.Client: updated client. After an error, the client without the
+//     endpoint overrides.
 //   - error: an endpoint URL could not be resolved.
 func applyOverrides(
 	client forge.Client,
 	gitURL string,
 	overrides configOverrides,
-) (applied, error) {
+) (forge.Client, error) {
 	updated := client
 
-	if overrides.ClientIDFound {
+	if overrides.ClientID != "" {
 		updated.ClientID = overrides.ClientID
 	}
 
-	if overrides.ClientSecretFound {
+	if overrides.ClientSecret != "" {
 		updated.ClientSecret = overrides.ClientSecret
 	}
 
-	if overrides.ScopesFound {
+	if overrides.Scopes != "" {
 		updated.Scopes = strings.Fields(overrides.Scopes)
 	}
 
 	withEndpoints, err := applyEndpointOverrides(updated, gitURL, overrides)
 	if err != nil {
-		return applied{Client: updated, RedirectURL: ""}, err
+		return updated, err
 	}
 
-	redirect := ""
-	if overrides.RedirectURLFound {
-		redirect = overrides.RedirectURL
-	}
-
-	return applied{Client: withEndpoints, RedirectURL: redirect}, nil
+	return withEndpoints, nil
 }
 
-// applyEndpointOverrides resolves found endpoint URLs against gitURL.
+// applyEndpointOverrides resolves the configured endpoint URLs against gitURL.
 //
-// An empty configured value clears that URL. A configured device URL turns the
-// device grant on, and a cleared one turns it off.
+// A configured device URL turns the device grant on.
 //
 // Parameters:
 //   - client: client whose endpoint is copied and updated.
@@ -432,8 +411,8 @@ func applyEndpointOverrides(
 ) (forge.Client, error) {
 	updated := client
 
-	if overrides.AuthURLFound {
-		resolved, err := resolveConfiguredURL(gitURL, overrides.AuthURL)
+	if overrides.AuthURL != "" {
+		resolved, err := resolveReference(gitURL, overrides.AuthURL)
 		if err != nil {
 			return forge.Client{}, err
 		}
@@ -441,8 +420,8 @@ func applyEndpointOverrides(
 		updated.Endpoint.AuthURL = resolved
 	}
 
-	if overrides.TokenURLFound {
-		resolved, err := resolveConfiguredURL(gitURL, overrides.TokenURL)
+	if overrides.TokenURL != "" {
+		resolved, err := resolveReference(gitURL, overrides.TokenURL)
 		if err != nil {
 			return forge.Client{}, err
 		}
@@ -450,8 +429,8 @@ func applyEndpointOverrides(
 		updated.Endpoint.TokenURL = resolved
 	}
 
-	if overrides.DeviceAuthURLFound {
-		resolved, err := resolveConfiguredURL(gitURL, overrides.DeviceAuthURL)
+	if overrides.DeviceAuthURL != "" {
+		resolved, err := resolveReference(gitURL, overrides.DeviceAuthURL)
 		if err != nil {
 			return forge.Client{}, err
 		}
@@ -460,28 +439,6 @@ func applyEndpointOverrides(
 	}
 
 	return updated, nil
-}
-
-// resolveConfiguredURL resolves a non-empty ref, and treats empty as a clear.
-//
-// Parameters:
-//   - gitURL: absolute base URL.
-//   - value: configured URL. Empty clears the field.
-//
-// Returns:
-//   - string: resolved URL, or empty when value is empty.
-//   - error: value could not be resolved against gitURL.
-func resolveConfiguredURL(gitURL, value string) (string, error) {
-	if value == "" {
-		return "", nil
-	}
-
-	resolved, err := resolveReference(gitURL, value)
-	if err != nil {
-		return "", err
-	}
-
-	return resolved, nil
 }
 
 // resolveReference resolves ref against baseURL.
@@ -540,13 +497,13 @@ func resolveReference(baseURL, ref string) (string, error) {
 // caller warns about.
 //
 // Parameters:
-//   - overrides: git config values. ExpiryMargin is used when found.
+//   - overrides: git config values. Only ExpiryMargin is used.
 //
 // Returns:
 //   - [time.Duration]: configured margin, or DefaultExpiryMargin.
 //   - bool: false when a configured value could not be parsed.
 func parsedMargin(overrides configOverrides) (time.Duration, bool) {
-	if !overrides.ExpiryMarginFound {
+	if overrides.ExpiryMargin == "" {
 		return DefaultExpiryMargin, true
 	}
 

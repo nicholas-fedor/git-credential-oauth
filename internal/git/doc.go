@@ -3,8 +3,8 @@
 
 // Package git runs the git binary and reports typed failures.
 //
-// Only two things are needed from git: read a URL-matched configuration value,
-// and run a configuration subcommand. Every failure becomes an *Error carrying
-// the exit code and stderr, so a missing key is never confused with a broken
-// git. The credential section key names live here as well.
+// Only two things are needed from git: read the credential settings that match a
+// URL, and run a configuration subcommand. Every failure becomes an *Error
+// carrying the exit code and stderr, so a missing key is never confused with a
+// broken git.
 package git

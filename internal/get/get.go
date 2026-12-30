@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
@@ -41,44 +41,17 @@ type Service struct {
 	Deps Deps
 }
 
-// overrideSetter binds one git config key to the field it fills.
-type overrideSetter struct {
-	// apply records the trimmed value and marks the field as found.
-	apply func(string)
+// setting binds one git config key to the field that holds its value.
+type setting struct {
+	// value is the field. It is empty when the key is unset.
+	value *string
 
-	// key is the full git config key to read.
+	// key is the full git config key.
 	key string
 }
 
 // DefaultExpiryMargin is subtracted from token expiry before git sees it.
 const DefaultExpiryMargin = 2 * time.Minute
-
-const (
-	// keyClientID is the full git config key for the OAuth client ID.
-	keyClientID = "credential.oauthClientId"
-
-	// keyClientSecret is the full git config key for the OAuth client secret.
-	keyClientSecret = "credential.oauthClientSecret"
-
-	// keyScopes is the full git config key for OAuth scopes.
-	keyScopes = "credential.oauthScopes"
-
-	// keyAuthURL is the full git config key for the authorization URL.
-	keyAuthURL = "credential.oauthAuthURL"
-
-	// keyTokenURL is the full git config key for the token URL.
-	keyTokenURL = "credential.oauthTokenURL"
-
-	// keyDeviceAuthURL is the full git config key for the device authorization
-	// URL.
-	keyDeviceAuthURL = "credential.oauthDeviceAuthURL"
-
-	// keyRedirectURL is the full git config key for the redirect URL.
-	keyRedirectURL = "credential.oauthRedirectURL"
-
-	// keyExpiryMargin is the full git config key for the expiry safety margin.
-	keyExpiryMargin = "credential.oauthExpiryMargin"
-)
 
 // Get returns an ordered credential response for req.
 //
@@ -109,12 +82,7 @@ func (s Service) Get(
 		return credential.Response{}, err
 	}
 
-	err = s.checkEndpointScope(ctx, gitURL, overrides, opts)
-	if err != nil {
-		return credential.Response{}, err
-	}
-
-	overrides, err = s.ignoreUnscopedClient(ctx, gitURL, overrides)
+	overrides, err = s.enforceScope(ctx, gitURL, overrides, opts)
 	if err != nil {
 		return credential.Response{}, err
 	}
@@ -159,16 +127,10 @@ func (s Service) acquire(
 	return token, nil
 }
 
-// checkEndpointScope refuses an unscoped endpoint key that names a server other
-// than the remote.
+// enforceScope limits what a key without a host scope can do.
 //
-// Git sends the token to the remote. An unscoped key applies to every remote, so
-// a hostile one could receive a token that the user approved for the named
-// server.
-//
-// Only the keys the grant uses are checked. They are checked for a refresh too,
-// because a failed refresh starts the grant. A path names no server, so it is
-// always accepted.
+// Such a key applies to every remote, also to a hostile one. The scope of a key
+// is read only when it matters.
 //
 // Parameters:
 //   - ctx: cancellation and request scope.
@@ -177,59 +139,50 @@ func (s Service) acquire(
 //   - opts: selects the authorization or the device endpoint.
 //
 // Returns:
+//   - configOverrides: values the request may use, and the keys that were
+//     dropped.
 //   - error: errUnscopedEndpoint naming each refused key, or a config lookup
 //     failure.
-func (s Service) checkEndpointScope(
+func (s Service) enforceScope(
 	ctx context.Context,
 	gitURL string,
 	overrides configOverrides,
 	opts Options,
-) error {
-	grantKey, grantURL := keyAuthURL, overrides.AuthURL
-	if opts.Device {
-		grantKey, grantURL = keyDeviceAuthURL, overrides.DeviceAuthURL
-	}
-
-	endpoints := []struct{ key, ref string }{
-		{key: grantKey, ref: grantURL},
-		{key: keyTokenURL, ref: overrides.TokenURL},
-	}
-
+) (configOverrides, error) {
 	remote := namedHost(gitURL)
+	endpoints := foreignEndpoints(remote, &overrides, opts)
+	client := s.exposedClient(remote, &overrides)
 
-	var unscoped []string
+	keys := settingKeys(slices.Concat(endpoints, client))
+	if len(keys) == 0 {
+		return overrides, nil
+	}
 
-	for _, endpoint := range endpoints {
-		named := namedHost(endpoint.ref)
-		if named == "" || forge.SameHost(named, remote) {
-			continue
-		}
+	scoped, err := s.Deps.Config.GetScoped(ctx, gitURL, keys)
+	if err != nil {
+		return configOverrides{}, fmt.Errorf("read scope of %s: %w", joinKeys(keys), err)
+	}
 
-		scoped, _, err := s.readScopedKey(ctx, endpoint.key, gitURL)
-		if err != nil {
-			return err
-		}
+	err = refuseUnscoped(remote, endpoints, scoped)
+	if err != nil {
+		return configOverrides{}, err
+	}
 
-		// The config can change between the two lookups, so a scoped key counts
-		// only when it holds the value in use.
-		if scoped != endpoint.ref {
-			unscoped = append(unscoped, endpoint.key)
+	for _, entry := range client {
+		*entry.value = scoped[entry.key]
+
+		if *entry.value == "" {
+			overrides.Ignored = append(overrides.Ignored, entry.key)
 		}
 	}
 
-	if len(unscoped) == 0 {
-		return nil
-	}
+	warnIgnoredKeys(ctx, s.Deps.Log, overrides.Ignored)
 
-	return fmt.Errorf(
-		"%w, so %q cannot use the server it names: %s. Scope each key to the Git host "+
-			"that uses that server, as in credential.https://<git host>.oauthTokenURL",
-		errUnscopedEndpoint, remote, joinKeys(unscoped),
-	)
+	return overrides, nil
 }
 
-// ignoreUnscopedClient drops a client ID and secret that apply to every remote,
-// unless the remote is in the registry. A warning names each dropped key.
+// exposedClient returns the client ID and secret that need a host scope, unless
+// the remote is in the registry.
 //
 // A hostile remote can send the browser on to the forge that knows the client
 // ID. The helper would then give the resulting code and the secret to the
@@ -237,57 +190,29 @@ func (s Service) checkEndpointScope(
 // remote cannot change the endpoints of a host in the registry.
 //
 // Parameters:
-//   - ctx: cancellation and request scope.
-//   - gitURL: Git remote URL matched by git config.
-//   - overrides: git config values already read for the URL.
+//   - remote: host of the Git remote.
+//   - overrides: git config values already read for the remote.
 //
 // Returns:
-//   - configOverrides: values with only a scoped client ID and secret, and the
-//     keys that were dropped.
-//   - error: config lookup failure.
-func (s Service) ignoreUnscopedClient(
-	ctx context.Context,
-	gitURL string,
-	overrides configOverrides,
-) (configOverrides, error) {
+//   - []setting: the client settings that have a value.
+func (s Service) exposedClient(remote string, overrides *configOverrides) []setting {
 	if s.Deps.Forges == nil {
-		return overrides, nil
+		return nil
 	}
 
-	_, registered := s.Deps.Forges.Lookup(namedHost(gitURL))
+	_, registered := s.Deps.Forges.Lookup(remote)
 	if registered {
-		return overrides, nil
+		return nil
 	}
 
-	client := []struct {
-		value *string
-		found *bool
-		key   string
-	}{
-		{key: keyClientID, value: &overrides.ClientID, found: &overrides.ClientIDFound},
-		{key: keyClientSecret, value: &overrides.ClientSecret, found: &overrides.ClientSecretFound},
+	client := []setting{
+		{key: credential.ConfigClientID, value: &overrides.ClientID},
+		{key: credential.ConfigClientSecret, value: &overrides.ClientSecret},
 	}
 
-	for _, setting := range client {
-		if !*setting.found {
-			continue
-		}
-
-		scoped, found, err := s.readScopedKey(ctx, setting.key, gitURL)
-		if err != nil {
-			return configOverrides{}, err
-		}
-
-		*setting.value, *setting.found = scoped, found
-
-		if !found {
-			overrides.Ignored = append(overrides.Ignored, setting.key)
-		}
-	}
-
-	warnIgnoredKeys(ctx, s.Deps.Log, overrides.Ignored)
-
-	return overrides, nil
+	return slices.DeleteFunc(client, func(entry setting) bool {
+		return *entry.value == ""
+	})
 }
 
 // noteWarnings logs non-fatal resolve findings.
@@ -323,71 +248,7 @@ func (s Service) now() time.Time {
 	return s.Deps.Now()
 }
 
-// readInto applies key when it is set.
-//
-// A config lookup error is returned. An unset key does not call apply.
-//
-// Parameters:
-//   - ctx: cancellation and request scope.
-//   - gitURL: Git remote URL matched by git config.
-//   - key: full git config key.
-//   - apply: called with the trimmed value when the key is set.
-//
-// Returns:
-//   - error: config lookup failure.
-func (s Service) readInto(
-	ctx context.Context,
-	gitURL string,
-	key string,
-	apply func(string),
-) error {
-	value, found, err := s.readKey(ctx, key, gitURL)
-	if err != nil {
-		return err
-	}
-
-	if found {
-		apply(value)
-	}
-
-	return nil
-}
-
-// readKey returns one trimmed config value.
-//
-// A non-nil error is returned and is not treated as an unset key.
-//
-// Parameters:
-//   - ctx: cancellation and request scope.
-//   - key: full git config key.
-//   - gitURL: Git remote URL matched by git config.
-//
-// Returns:
-//   - string: trimmed value.
-//   - bool: true when the key is set.
-//   - error: config lookup failure, or a nil reader.
-func (s Service) readKey(
-	ctx context.Context,
-	key string,
-	gitURL string,
-) (string, bool, error) {
-	if s.Deps.Config == nil {
-		return "", false, nil
-	}
-
-	value, found, err := s.Deps.Config.Get(ctx, key, gitURL)
-	if err != nil {
-		return "", false, fmt.Errorf("read %s: %w", key, err)
-	}
-
-	return strings.TrimSpace(value), found, nil
-}
-
 // readOverrides loads every oauth git config key for gitURL.
-//
-// Each key maps to a small setter rather than being read into a temporary, so
-// adding a key means adding one table row instead of a field, a row, and a
-// separate assignment.
 //
 // Parameters:
 //   - ctx: cancellation and request scope.
@@ -402,85 +263,111 @@ func (s Service) readOverrides(
 ) (configOverrides, error) {
 	var overrides configOverrides
 
-	for _, setter := range overrideSetters(&overrides) {
-		err := s.readInto(ctx, gitURL, setter.key, setter.apply)
-		if err != nil {
-			return configOverrides{}, err
-		}
+	if s.Deps.Config == nil {
+		return overrides, nil
+	}
+
+	settings := []setting{
+		{key: credential.ConfigClientID, value: &overrides.ClientID},
+		{key: credential.ConfigClientSecret, value: &overrides.ClientSecret},
+		{key: credential.ConfigScopes, value: &overrides.Scopes},
+		{key: credential.ConfigAuthURL, value: &overrides.AuthURL},
+		{key: credential.ConfigTokenURL, value: &overrides.TokenURL},
+		{key: credential.ConfigDeviceAuthURL, value: &overrides.DeviceAuthURL},
+		{key: credential.ConfigRedirectURL, value: &overrides.RedirectURL},
+		{key: credential.ConfigExpiryMargin, value: &overrides.ExpiryMargin},
+	}
+
+	values, err := s.Deps.Config.Get(ctx, gitURL, settingKeys(settings))
+	if err != nil {
+		return configOverrides{}, fmt.Errorf("read git config: %w", err)
+	}
+
+	for _, entry := range settings {
+		*entry.value = values[entry.key]
 	}
 
 	return overrides, nil
 }
 
-// readScopedKey returns one trimmed config value that was set for a URL.
+// settingKeys returns the key of each setting, in order.
 //
 // Parameters:
-//   - ctx: cancellation and request scope.
-//   - key: full git config key that has a value for gitURL.
-//   - gitURL: Git remote URL matched by git config.
+//   - settings: settings to name.
 //
 // Returns:
-//   - string: trimmed value.
-//   - bool: true when a scoped key is set.
-//   - error: config lookup failure.
-func (s Service) readScopedKey(
-	ctx context.Context,
-	key string,
-	gitURL string,
-) (string, bool, error) {
-	value, found, err := s.Deps.Config.GetScoped(ctx, key, gitURL)
-	if err != nil {
-		return "", false, fmt.Errorf("read scope of %s: %w", key, err)
+//   - []string: full git config keys.
+func settingKeys(settings []setting) []string {
+	keys := make([]string, 0, len(settings))
+
+	for _, entry := range settings {
+		keys = append(keys, entry.key)
 	}
 
-	return strings.TrimSpace(value), found, nil
+	return keys
 }
 
-// overrideSetters describes every key readOverrides loads.
+// foreignEndpoints returns the endpoint keys that name a server other than the
+// remote.
 //
-// The order is the order the keys are read in, which is the order they are
-// listed in the flag documentation.
+// Only the keys the grant uses are returned. They matter for a refresh too,
+// because a failed refresh starts the grant. A path names no server, so it is
+// never foreign.
 //
 // Parameters:
-//   - overrides: destination that each setter writes to.
+//   - remote: host of the Git remote.
+//   - overrides: git config values already read for the remote.
+//   - opts: selects the authorization or the device endpoint.
 //
 // Returns:
-//   - []overrideSetter: one setter per configurable key.
-func overrideSetters(overrides *configOverrides) []overrideSetter {
-	return []overrideSetter{
-		{key: keyClientID, apply: func(value string) {
-			overrides.ClientID = value
-			overrides.ClientIDFound = true
-		}},
-		{key: keyClientSecret, apply: func(value string) {
-			overrides.ClientSecret = value
-			overrides.ClientSecretFound = true
-		}},
-		{key: keyScopes, apply: func(value string) {
-			overrides.Scopes = value
-			overrides.ScopesFound = true
-		}},
-		{key: keyAuthURL, apply: func(value string) {
-			overrides.AuthURL = value
-			overrides.AuthURLFound = true
-		}},
-		{key: keyTokenURL, apply: func(value string) {
-			overrides.TokenURL = value
-			overrides.TokenURLFound = true
-		}},
-		{key: keyDeviceAuthURL, apply: func(value string) {
-			overrides.DeviceAuthURL = value
-			overrides.DeviceAuthURLFound = true
-		}},
-		{key: keyRedirectURL, apply: func(value string) {
-			overrides.RedirectURL = value
-			overrides.RedirectURLFound = true
-		}},
-		{key: keyExpiryMargin, apply: func(value string) {
-			overrides.ExpiryMargin = value
-			overrides.ExpiryMarginFound = true
-		}},
+//   - []setting: endpoint settings that need a host scope.
+func foreignEndpoints(remote string, overrides *configOverrides, opts Options) []setting {
+	grant := setting{key: credential.ConfigAuthURL, value: &overrides.AuthURL}
+	if opts.Device {
+		grant = setting{key: credential.ConfigDeviceAuthURL, value: &overrides.DeviceAuthURL}
 	}
+
+	endpoints := []setting{
+		grant,
+		{key: credential.ConfigTokenURL, value: &overrides.TokenURL},
+	}
+
+	return slices.DeleteFunc(endpoints, func(entry setting) bool {
+		named := namedHost(*entry.value)
+
+		return named == "" || forge.SameHost(named, remote)
+	})
+}
+
+// refuseUnscoped returns an error for the endpoint keys without a host scope.
+//
+// Git sends the token to the remote. A hostile remote could receive a token that
+// the user approved for the server that the key names.
+//
+// Parameters:
+//   - remote: host of the Git remote.
+//   - endpoints: endpoint settings that need a host scope.
+//   - scoped: values that were set for the remote, by key.
+//
+// Returns:
+//   - error: errUnscopedEndpoint naming each refused key, or nil.
+func refuseUnscoped(remote string, endpoints []setting, scoped map[string]string) error {
+	// The config can change between the two lookups, so a scoped key counts only
+	// when it holds the value in use.
+	unscoped := slices.DeleteFunc(slices.Clone(endpoints), func(entry setting) bool {
+		return scoped[entry.key] == *entry.value
+	})
+
+	if len(unscoped) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf(
+		"%w, so %q cannot use the server it names: %s. Scope each key to the Git host "+
+			"that uses that server, as in %s",
+		errUnscopedEndpoint, remote, joinKeys(settingKeys(unscoped)),
+		credential.ScopedConfigKey(credential.ConfigTokenURL, "https://<git host>"),
+	)
 }
 
 // warnIgnoredKeys logs client keys that were left out for having no host scope.

@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"golang.org/x/oauth2"
+
+	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
 )
 
 // Client is the OAuth application registered for one Git host.
@@ -108,20 +110,20 @@ func (c Client) MissingKeys(gitURL string) []string {
 		unregistered && c.Kind.profile().secret != secretNone
 
 	settings := []struct {
-		name    string
+		key     string
 		missing bool
 	}{
-		{name: keyOAuthClientID, missing: unregistered},
-		{name: keyOAuthClientSecret, missing: needsSecret && c.ClientSecret == ""},
-		{name: keyOAuthAuthURL, missing: c.Endpoint.AuthURL == ""},
-		{name: keyOAuthTokenURL, missing: c.Endpoint.TokenURL == ""},
+		{key: credential.ConfigClientID, missing: unregistered},
+		{key: credential.ConfigClientSecret, missing: needsSecret && c.ClientSecret == ""},
+		{key: credential.ConfigAuthURL, missing: c.Endpoint.AuthURL == ""},
+		{key: credential.ConfigTokenURL, missing: c.Endpoint.TokenURL == ""},
 	}
 
 	var keys []string
 
 	for _, setting := range settings {
 		if setting.missing {
-			keys = append(keys, credentialKey(gitURL, setting.name))
+			keys = append(keys, credential.ScopedConfigKey(setting.key, gitURL))
 		}
 	}
 

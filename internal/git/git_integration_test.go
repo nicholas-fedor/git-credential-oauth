@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/nicholas-fedor/git-credential-oauth/internal/credential"
 	"github.com/nicholas-fedor/git-credential-oauth/internal/git"
 )
 
@@ -19,19 +20,43 @@ const (
 	exampleID   = "test-client-id"
 )
 
+// TestReaderGet checks one lookup returns every key that has a value.
+//
+// The most specific URL wins, and the key is returned as it was requested.
 func TestReaderGet(t *testing.T) {
-	gitPath := isolatedGit(t, exampleConfig())
-	reader := git.New(gitPath)
+	reader := git.New(isolatedGit(t, exampleConfig()+`[credential]
+	oauthClientId = other-id
+	oauthClientSecret
+	oauthScopes = "a\nb"
+	oauthAuthURL =
+	oauthTokenURL = "  /token  "
+	helper = store
+`))
 
-	value, found, err := reader.Get(t.Context(), git.OAuthClientID, exampleHost)
+	values, err := reader.Get(t.Context(), exampleHost, []string{
+		credential.ConfigClientID,
+		credential.ConfigClientSecret,
+		credential.ConfigScopes,
+		credential.ConfigAuthURL,
+		credential.ConfigTokenURL,
+		credential.ConfigRedirectURL,
+	})
 	require.NoError(t, err)
-	require.True(t, found)
-	require.Equal(t, exampleID, value)
+	require.Equal(t, map[string]string{
+		credential.ConfigClientID: exampleID,
+		credential.ConfigScopes:   "a\nb",
+		credential.ConfigTokenURL: "/token",
+	}, values)
+}
 
-	value, found, err = reader.Get(t.Context(), git.OAuthClientSecret, exampleHost)
+// TestReaderGetWithoutSettings checks a config without the section is not a
+// failure.
+func TestReaderGetWithoutSettings(t *testing.T) {
+	reader := git.New(isolatedGit(t, ""))
+
+	values, err := reader.Get(t.Context(), exampleHost, []string{credential.ConfigClientID})
 	require.NoError(t, err)
-	require.False(t, found)
-	require.Empty(t, value)
+	require.Empty(t, values)
 }
 
 // TestReaderGetScoped checks only a scoped key supplies the value.
@@ -65,12 +90,29 @@ func TestReaderGetScoped(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			reader := git.New(isolatedGit(t, tt.body))
 
-			got, found, err := reader.GetScoped(t.Context(), git.OAuthTokenURL, exampleHost)
+			got, err := reader.GetScoped(t.Context(), exampleHost, []string{credential.ConfigTokenURL})
 			require.NoError(t, err)
-			require.Equal(t, tt.want, got)
-			require.Equal(t, tt.want != "", found)
+			require.Equal(t, tt.want, got[credential.ConfigTokenURL])
 		})
 	}
+}
+
+// TestReaderGetScopedCoversEveryKey checks each requested key is judged by its
+// own scope.
+func TestReaderGetScopedCoversEveryKey(t *testing.T) {
+	reader := git.New(isolatedGit(t, exampleConfig()+`[credential]
+	oauthClientId = other-id
+	oauthClientSecret = secret
+	oauthTokenURL = /token
+`))
+
+	values, err := reader.GetScoped(t.Context(), exampleHost, []string{
+		credential.ConfigClientID,
+		credential.ConfigClientSecret,
+		credential.ConfigTokenURL,
+	})
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{credential.ConfigClientID: exampleID}, values)
 }
 
 // TestReaderGetScopedSeesTheEnvironment checks an unscoped key set outside the
@@ -79,16 +121,16 @@ func TestReaderGetScopedSeesTheEnvironment(t *testing.T) {
 	reader := git.New(isolatedGit(t, ""))
 
 	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", git.OAuthTokenURL)
+	t.Setenv("GIT_CONFIG_KEY_0", credential.ConfigTokenURL)
 	t.Setenv("GIT_CONFIG_VALUE_0", "https://sso.example.com/token")
 
-	_, found, err := reader.Get(t.Context(), git.OAuthTokenURL, exampleHost)
+	values, err := reader.Get(t.Context(), exampleHost, []string{credential.ConfigTokenURL})
 	require.NoError(t, err)
-	require.True(t, found)
+	require.NotEmpty(t, values)
 
-	_, found, err = reader.GetScoped(t.Context(), git.OAuthTokenURL, exampleHost)
+	values, err = reader.GetScoped(t.Context(), exampleHost, []string{credential.ConfigTokenURL})
 	require.NoError(t, err)
-	require.False(t, found)
+	require.Empty(t, values)
 }
 
 // TestReaderIgnoresGitConfigVariable checks both lookups read the files that Git
@@ -107,13 +149,13 @@ func TestReaderIgnoresGitConfigVariable(t *testing.T) {
 
 	t.Setenv("GIT_CONFIG", other)
 
-	_, found, err := reader.Get(t.Context(), git.OAuthClientID, exampleHost)
+	values, err := reader.Get(t.Context(), exampleHost, []string{credential.ConfigClientID})
 	require.NoError(t, err)
-	require.False(t, found)
+	require.Empty(t, values)
 
-	_, found, err = reader.GetScoped(t.Context(), git.OAuthTokenURL, exampleHost)
+	values, err = reader.GetScoped(t.Context(), exampleHost, []string{credential.ConfigTokenURL})
 	require.NoError(t, err)
-	require.False(t, found)
+	require.Empty(t, values)
 }
 
 // TestRunnerRefusesGitConfigVariable checks Run edits nothing while GIT_CONFIG is
@@ -133,12 +175,12 @@ func TestRunnerRefusesGitConfigVariable(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("GIT_CONFIG", value)
 
-			err := runner.Run(t.Context(), "config", "--global", git.OAuthClientSecret, "changed")
+			err := runner.Run(t.Context(), "config", "--global", credential.ConfigClientSecret, "changed")
 			require.ErrorIs(t, err, git.ErrConfigVariable)
 
-			_, found, err := runner.Get(t.Context(), git.OAuthClientSecret, exampleHost)
+			values, err := runner.Get(t.Context(), exampleHost, []string{credential.ConfigClientSecret})
 			require.NoError(t, err)
-			require.False(t, found)
+			require.Empty(t, values)
 		})
 	}
 }
@@ -165,9 +207,8 @@ func TestReaderBrokenConfig(t *testing.T) {
 	gitPath := isolatedGit(t, "this is not a git config\n")
 	reader := git.New(gitPath)
 
-	value, found, err := reader.Get(t.Context(), git.OAuthClientID, exampleHost)
-	require.Empty(t, value)
-	require.False(t, found)
+	values, err := reader.Get(t.Context(), exampleHost, []string{credential.ConfigClientID})
+	require.Empty(t, values)
 	require.Error(t, err)
 
 	var gitErr *git.Error
@@ -177,7 +218,7 @@ func TestReaderBrokenConfig(t *testing.T) {
 	require.NotEqual(t, git.ExitNeverStarted, gitErr.ExitCode)
 	require.NotEmpty(t, gitErr.Stderr)
 
-	_, _, err = reader.GetScoped(t.Context(), git.OAuthClientID, exampleHost)
+	_, err = reader.GetScoped(t.Context(), exampleHost, []string{credential.ConfigClientID})
 	require.ErrorAs(t, err, &gitErr)
 }
 
@@ -209,20 +250,18 @@ func TestNeverStarted(t *testing.T) {
 			reader := git.New(tt.path)
 
 			var (
-				value  string
-				found  bool
+				values map[string]string
 				getErr error
 			)
 
 			require.NotPanics(t, func() {
-				value, found, getErr = reader.Get(
+				values, getErr = reader.Get(
 					t.Context(),
-					git.OAuthClientID,
 					exampleHost,
+					[]string{credential.ConfigClientID},
 				)
 			})
-			require.Empty(t, value)
-			require.False(t, found)
+			require.Empty(t, values)
 			requireNeverStarted(t, getErr)
 		})
 	}

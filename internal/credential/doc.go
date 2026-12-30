@@ -7,4 +7,7 @@
 // form from its standard output, with a blank line ending each side. This
 // package parses that request and renders a response, preserving attributes it
 // does not model so nothing is silently dropped.
+//
+// It also names the Git config keys in the credential section that configure the
+// OAuth client.
 package credential
