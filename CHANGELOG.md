@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Check https addresses in one place by @nicholas-fedor in [#166](https://github.com/nicholas-fedor/git-credential-oauth/pull/166)
 - Read the git config in one lookup by @nicholas-fedor in [#164](https://github.com/nicholas-fedor/git-credential-oauth/pull/164)
 - Publish versioned docs and add a logo by @nicholas-fedor in [#145](https://github.com/nicholas-fedor/git-credential-oauth/pull/145)
 
