@@ -39,9 +39,6 @@ type Metadata struct {
 
 	// GrantTypesSupported lists the grants this server offers.
 	GrantTypesSupported []string `json:"grant_types_supported"`
-
-	// CodeChallengeMethodsSupported lists the PKCE methods this server accepts.
-	CodeChallengeMethodsSupported []string `json:"code_challenge_methods_supported"`
 }
 
 const (
@@ -162,22 +159,6 @@ func Discover(
 	}
 
 	return meta, true, nil
-}
-
-// SupportsPKCES256 reports whether the provider accepts an S256 challenge.
-//
-// RFC 7636 section 4.4 has the client verify this. A provider that lists only
-// plain would reject the S256 challenge this client always sends.
-//
-// Returns:
-//   - bool: true when S256 is listed. A document that lists nothing is assumed
-//     to accept it, because RFC 6749 does not make the list mandatory.
-func (m Metadata) SupportsPKCES256() bool {
-	if len(m.CodeChallengeMethodsSupported) == 0 {
-		return true
-	}
-
-	return slices.Contains(m.CodeChallengeMethodsSupported, "S256")
 }
 
 // supportsDeviceGrant reports whether the document lists the device grant.

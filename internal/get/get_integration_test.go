@@ -412,7 +412,6 @@ func completeClient(host string, kind forge.Kind) forge.Client {
 			DeviceAuthURL: "",
 			TokenURL:      "https://" + host + "/token",
 		},
-		PKCE: true,
 	}
 }
 

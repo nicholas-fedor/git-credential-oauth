@@ -22,7 +22,6 @@ type Client struct {
 	Endpoint     oauth2.Endpoint
 	Scopes       []string
 	Kind         Kind
-	PKCE         bool
 
 	// SecretRequired reports that the token endpoint refuses the browser grant
 	// without a client secret.
@@ -30,10 +29,6 @@ type Client struct {
 }
 
 const (
-	// usePKCE is set on every derived and built-in client. The authorization
-	// code exchange always sends an S256 challenge.
-	usePKCE = true
-
 	// pathOAuthAuthorize is the authorization path of Gitea, Forgejo, and GitHub
 	// Enterprise.
 	pathOAuthAuthorize = "/login/oauth/authorize"
@@ -224,11 +219,7 @@ func FromMetadata(kind Kind, host string, meta Metadata) (Client, error) {
 		return Client{}, err
 	}
 
-	client := newClient(host, kind, endpoint)
-
-	client.PKCE = meta.SupportsPKCES256()
-
-	return client, nil
+	return newClient(host, kind, endpoint), nil
 }
 
 // publishedEndpoint converts a metadata document into an endpoint.
@@ -300,10 +291,10 @@ func cloneClient(client Client) Client {
 
 // newClient fills every Client field so callers cannot forget one.
 //
-// PKCE is always enabled. The client secret is always empty: this program
-// carries no application secret, so one can only arrive from the operator's
-// Git config. The family decides the scopes, and the client ID where its servers
-// register an application themselves.
+// The client secret is always empty: this program carries no application secret,
+// so one can only arrive from the operator's Git config. The family decides the
+// scopes, and the client ID where its servers register an application
+// themselves.
 //
 // Parameters:
 //   - host: Git host, including a port when present.
@@ -312,7 +303,7 @@ func cloneClient(client Client) Client {
 //     grant.
 //
 // Returns:
-//   - Client: filled client with PKCE enabled and no secret.
+//   - Client: filled client without a secret.
 func newClient(host string, kind Kind, endpoint oauth2.Endpoint) Client {
 	profile := kind.profile()
 
@@ -323,7 +314,6 @@ func newClient(host string, kind Kind, endpoint oauth2.Endpoint) Client {
 		ClientSecret: "",
 		Scopes:       slices.Clone(profile.scopes),
 		Endpoint:     endpoint,
-		PKCE:         usePKCE,
 
 		SecretRequired: profile.secret == secretRequired,
 	}
