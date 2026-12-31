@@ -63,7 +63,7 @@ VERSION=v1.2.0 METHOD=archive PREFIX=/usr/local/bin sh /tmp/gc-oauth-install.sh
 Every release publishes `checksums.txt`, a Sigstore signature bundle for it (`checksums.txt.sig`), and SBOMs.
 
 - The **checksum** is always verified. There is no way to install without it.
-- The **signature** is verified whenever `cosign` is installed. Without `cosign`, the script says so plainly and continues on the strength of the checksum alone.
+- The **signature** is required, and the script stops if it cannot download it. It is verified whenever `cosign` is installed. Without `cosign`, the script says so plainly and continues on the strength of the checksum alone.
 - The signature is **mandatory** for a privileged package install, because that writes to a system directory as root. If `cosign` is absent, the script stops rather than install unverified.
 
 To verify a download by hand, check the signature of `checksums.txt`, then the checksum of the file:

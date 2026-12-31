@@ -220,13 +220,9 @@ verify_checksum() {
 
 verify_checksum_signature() {
 	dir=$1
-	bundle="${dir}/checksums.txt.sig"
-
-	[ -f "$bundle" ] || return 1
-	command -v cosign >/dev/null 2>&1 || return 1
 
 	cosign verify-blob \
-		--bundle "$bundle" \
+		--bundle "${dir}/checksums.txt.sig" \
 		--certificate-identity-regexp "$COSIGN_IDENTITY_REGEXP" \
 		--certificate-oidc-issuer "$COSIGN_OIDC_ISSUER" \
 		"${dir}/checksums.txt" >/dev/null || return 1
@@ -241,11 +237,6 @@ verify_checksum_signature() {
 # such latitude and calls require_signature instead.
 verify_signature_or_warn() {
 	dir=$1
-
-	if [ ! -f "${dir}/checksums.txt.sig" ]; then
-		info "release is unsigned; the checksum was verified on its own"
-		return 0
-	fi
 
 	if ! command -v cosign >/dev/null 2>&1; then
 		info "cosign is not installed; the checksum was verified but not its signature"
@@ -265,9 +256,6 @@ verify_signature_or_warn() {
 # stronger requirement of the archive path.
 require_signature() {
 	dir=$1
-
-	[ -f "${dir}/checksums.txt.sig" ] ||
-		die "signed checksum bundle missing; refusing privileged package install"
 
 	command -v cosign >/dev/null 2>&1 ||
 		die "cosign is required to verify a signed release before a privileged install; see https://github.com/sigstore/cosign"
@@ -533,9 +521,9 @@ do_install() {
 	trap 'stop_install 130' INT
 	trap 'stop_install 143' TERM
 
-	info "downloading checksums"
+	info "downloading checksums and their signature"
 	download "${GITHUB}/releases/download/${tag}/checksums.txt" "${workdir}/checksums.txt"
-	try_download "${GITHUB}/releases/download/${tag}/checksums.txt.sig" "${workdir}/checksums.txt.sig" || true
+	download "${GITHUB}/releases/download/${tag}/checksums.txt.sig" "${workdir}/checksums.txt.sig"
 
 	if [ "$os" = "linux" ] && [ "$METHOD" != "archive" ]; then
 		if kind=$(pkg_kind) && { [ "$METHOD" = "package" ] || can_elevate; }; then
