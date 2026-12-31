@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Leave generated mocks out of coverage by @nicholas-fedor in [#180](https://github.com/nicholas-fedor/git-credential-oauth/pull/180)
 - Run golangci-lint for changes to tools by @nicholas-fedor in [#178](https://github.com/nicholas-fedor/git-credential-oauth/pull/178)
 - Correct code comments and the unconfigure description by @nicholas-fedor in [#176](https://github.com/nicholas-fedor/git-credential-oauth/pull/176)
 - Merge the two GitHub kinds by @nicholas-fedor in [#172](https://github.com/nicholas-fedor/git-credential-oauth/pull/172)
