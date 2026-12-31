@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Run golangci-lint for changes to tools by @nicholas-fedor in [#178](https://github.com/nicholas-fedor/git-credential-oauth/pull/178)
 - Correct code comments and the unconfigure description by @nicholas-fedor in [#176](https://github.com/nicholas-fedor/git-credential-oauth/pull/176)
 - Merge the two GitHub kinds by @nicholas-fedor in [#172](https://github.com/nicholas-fedor/git-credential-oauth/pull/172)
 - Move the scope checks into the forge package by @nicholas-fedor in [#168](https://github.com/nicholas-fedor/git-credential-oauth/pull/168)
