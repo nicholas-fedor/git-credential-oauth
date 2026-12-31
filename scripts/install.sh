@@ -50,16 +50,7 @@ need_cmd() {
 }
 
 download() {
-	url=$1
-	dest=$2
-
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL "$url" -o "$dest"
-	elif command -v wget >/dev/null 2>&1; then
-		wget -qO "$dest" "$url"
-	else
-		die "curl or wget is required"
-	fi
+	try_download "$1" "$2" || die "could not download $1"
 }
 
 try_download() {
@@ -188,17 +179,20 @@ run_root() {
 verify_checksum() {
 	file=$1
 	sums=$2
-	dir=$(dirname "$sums")
+	dir=${sums%/*}
 
 	grep -E "[[:space:]]${file}\$" "$sums" >/dev/null || die "no checksum found for ${file}"
 
 	if command -v sha256sum >/dev/null 2>&1; then
-		(cd "$dir" && grep -E "[[:space:]]${file}\$" checksums.txt | sha256sum -c -)
+		set -- sha256sum
 	elif command -v shasum >/dev/null 2>&1; then
-		(cd "$dir" && grep -E "[[:space:]]${file}\$" checksums.txt | shasum -a 256 -c -)
+		set -- shasum -a 256
 	else
 		die "sha256sum or shasum is required to verify release artifacts"
 	fi
+
+	(cd "$dir" && grep -E "[[:space:]]${file}\$" checksums.txt | "$@" -c -) ||
+		die "checksum verification failed for ${file}"
 }
 
 verify_checksum_signature() {
@@ -302,12 +296,7 @@ install_archive() {
 	ver=$3
 	workdir=$4
 
-	ext="tar.gz"
-	if [ "$os" = "windows" ]; then
-		ext="zip"
-	fi
-
-	file="$(asset_stem "$os" "$arch" "$ver").${ext}"
+	file="$(asset_stem "$os" "$arch" "$ver").tar.gz"
 	url="${GITHUB}/releases/download/v${ver}/${file}"
 
 	info "downloading ${file}"
@@ -315,20 +304,15 @@ install_archive() {
 	verify_checksum "$file" "${workdir}/checksums.txt"
 	verify_signature_or_warn "$workdir"
 
-	mkdir -p "$PREFIX"
+	mkdir -p "$PREFIX" || die "could not create ${PREFIX}"
 
-	if [ "$ext" = "zip" ]; then
-		need_cmd unzip
-		unzip -qo "${workdir}/${file}" -d "$workdir"
-	else
-		tar -xzf "${workdir}/${file}" -C "$workdir"
-	fi
+	tar -xzf "${workdir}/${file}" -C "$workdir" || die "could not extract ${file}"
 
-	bin=$(find "$workdir" -type f \( -name "$BINARY" -o -name "${BINARY}.exe" \) | awk 'NR==1')
+	bin=$(find "$workdir" -type f -name "$BINARY" | awk 'NR==1') || die "could not search ${file}"
 	[ -n "$bin" ] || die "binary ${BINARY} not found in ${file}"
 
-	install -m 755 "$bin" "${PREFIX}/${BINARY}"
-	save_prefix
+	install -m 755 "$bin" "${PREFIX}/${BINARY}" || die "could not install ${PREFIX}/${BINARY}"
+	save_prefix || die "could not save the install directory in ${STATE_PREFIX_FILE}"
 	info "installed ${PREFIX}/${BINARY}"
 
 	if ! prefix_on_path; then
@@ -516,6 +500,8 @@ do_install() {
 		info "installing ${BINARY} ${tag} for ${os}/${arch}"
 	fi
 
+	# zsh skips the EXIT trap when set -e ends the script inside a function, so
+	# every step that can fail from here on calls die.
 	workdir=$(mktemp -d)
 	trap 'rm -rf "$workdir"' EXIT INT HUP
 
