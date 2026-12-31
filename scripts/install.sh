@@ -58,12 +58,35 @@ try_download() {
 	dest=$2
 
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL "$url" -o "$dest" || return 1
+		curl -fsSL "$url" -o "$dest" &
 	elif command -v wget >/dev/null 2>&1; then
-		wget -qO "$dest" "$url" || return 1
+		wget -qO "$dest" "$url" &
 	else
 		die "curl or wget is required"
 	fi
+
+	# The shell handles a signal at once while it waits here. With the download
+	# in the foreground, it would first let the download finish.
+	download_pid=$!
+	download_status=0
+	wait "$download_pid" || download_status=$?
+	download_pid=""
+
+	return "$download_status"
+}
+
+# stop_install ends an interrupted install and the download it waits for.
+#
+# Parameters:
+#   - status: exit status for the script.
+stop_install() {
+	if [ -n "$download_pid" ]; then
+		kill "$download_pid" 2>/dev/null || true
+		wait "$download_pid" 2>/dev/null || true
+	fi
+
+	rm -rf "$workdir"
+	exit "$1"
 }
 
 resolve_prefix() {
@@ -500,10 +523,15 @@ do_install() {
 		info "installing ${BINARY} ${tag} for ${os}/${arch}"
 	fi
 
-	# zsh skips the EXIT trap when set -e ends the script inside a function, so
-	# every step that can fail from here on calls die.
+	# zsh can skip the EXIT trap when set -e or a signal ends the script inside a
+	# function. Every step that can fail from here on therefore calls die, and
+	# stop_install removes the folder itself.
+	download_pid=""
 	workdir=$(mktemp -d)
-	trap 'rm -rf "$workdir"' EXIT INT HUP
+	trap 'rm -rf "$workdir"' EXIT
+	trap 'stop_install 129' HUP
+	trap 'stop_install 130' INT
+	trap 'stop_install 143' TERM
 
 	info "downloading checksums"
 	download "${GITHUB}/releases/download/${tag}/checksums.txt" "${workdir}/checksums.txt"
