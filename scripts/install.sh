@@ -500,10 +500,14 @@ do_install() {
 		info "installing ${BINARY} ${tag} for ${os}/${arch}"
 	fi
 
-	# zsh skips the EXIT trap when set -e ends the script inside a function, so
-	# every step that can fail from here on calls die.
+	# zsh can skip the EXIT trap when set -e or a signal ends the script inside a
+	# function. Every step that can fail from here on therefore calls die, and
+	# each signal trap removes the folder itself.
 	workdir=$(mktemp -d)
-	trap 'rm -rf "$workdir"' EXIT INT HUP
+	trap 'rm -rf "$workdir"' EXIT
+	trap 'rm -rf "$workdir"; exit 129' HUP
+	trap 'rm -rf "$workdir"; exit 130' INT
+	trap 'rm -rf "$workdir"; exit 143' TERM
 
 	info "downloading checksums"
 	download "${GITHUB}/releases/download/${tag}/checksums.txt" "${workdir}/checksums.txt"
