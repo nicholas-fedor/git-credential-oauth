@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add a security policy by @nicholas-fedor in [#188](https://github.com/nicholas-fedor/git-credential-oauth/pull/188)
+
 ### Changed
 
 - Leave generated mocks out of coverage by @nicholas-fedor in [#180](https://github.com/nicholas-fedor/git-credential-oauth/pull/180)
