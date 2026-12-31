@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stop the script when it is interrupted by @nicholas-fedor in [#184](https://github.com/nicholas-fedor/git-credential-oauth/pull/184)
 - Report failed steps and clean up under zsh by @nicholas-fedor in [#182](https://github.com/nicholas-fedor/git-credential-oauth/pull/182)
 - Ignore credential operations the helper does not know by @nicholas-fedor in [#174](https://github.com/nicholas-fedor/git-credential-oauth/pull/174)
 - Log why published metadata was ignored by @nicholas-fedor in [#162](https://github.com/nicholas-fedor/git-credential-oauth/pull/162)
