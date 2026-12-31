@@ -10,7 +10,7 @@ git config --global credential.https://gitlab.example.com.oauthClientId <client 
 git config --global credential.oauthExpiryMargin 5m
 ```
 
-The most specific matching URL wins, so a host-scoped value overrides an unscoped one, and a host may be a wildcard such as `https://*.googlesource.com`. Values are trimmed, and an unset key is not an error.
+The most specific matching URL wins, so a host-scoped value overrides an unscoped one, and a host may be a wildcard such as `https://*.googlesource.com`. Values are trimmed. An empty value counts as unset, and an unset key is not an error.
 
 **Scope a client ID, a client secret, and an endpoint URL to a host.** Each belongs to one server, but an unscoped key applies to every remote. A hostile remote could use it to receive a token for that server.
 
@@ -104,10 +104,10 @@ git config --global credential.https://forge.example.com.oauthTokenURL https://f
 
 Same form and same reasoning as `oauthAuthURL`. Gitea and Forgejo default to `/login/oauth/access_token`; GitLab to `/oauth/token`.
 
-If a self-hosted instance needs several endpoint overrides, set them together — this helper reports which are still missing rather than failing on the first one:
+When a setup is incomplete, the message names every key that is still missing. This one is for a host the helper does not recognize, with only the client ID set:
 
 ```console
-Set Git config keys credential.https://forge.example.com.oauthClientId, credential.https://forge.example.com.oauthAuthURL, and credential.https://forge.example.com.oauthTokenURL.
+Set Git config keys credential.https://forge.example.com.oauthAuthURL and credential.https://forge.example.com.oauthTokenURL.
 ```
 
 ## `oauthDeviceAuthURL`

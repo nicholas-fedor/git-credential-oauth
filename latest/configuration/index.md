@@ -101,9 +101,9 @@ Use two dashes. The upstream helper writes `oauth -device`, which this program r
 git-credential-oauth unconfigure
 ```
 
-This removes every value `configure` can write: the empty-string reset, each storage helper it offers (including `cache --timeout 21600`), `oauth`, `oauth --device`, and the upstream `oauth -device`. Each is removed by exact value from the global config, so nothing else is touched, whichever storage and grant you chose.
+This removes every value `configure` can write: the empty-string reset, each storage helper it offers (including `cache --timeout 21600`), `oauth`, and `oauth --device`. It also removes the upstream `oauth -device`. Each is removed by exact value from the global config, so nothing else is touched, whichever storage and grant you chose.
 
-It leaves two things alone:
+It leaves three things alone:
 
 - **Other helpers.** Anything you added yourself is not on the removal list, though a storage helper you added by hand under the same name as one `configure` offers, such as `libsecret`, is removed.
 - **Stored credentials.** A token already in your keyring stays there, and the authorization stays valid at the forge. Revoke it there if you need to.
@@ -147,7 +147,7 @@ See [Configuration keys](/latest/configuration/keys/) for all eight and their in
 
 **This helper does not read `credential.interactive` or `GIT_TERMINAL_PROMPT`.** Both govern Git's own prompts, so neither stops this helper from opening a browser. On a machine where nothing should be interactive, such as CI, do not configure this helper.
 
-**This helper is silent on `store` and `erase`.** Git calls every helper for both, including helpers that never answered a `get`. Producing no output is the correct response: the credential protocol requires a helper that cannot store to ignore the request silently.
+**This helper is silent on `store` and `erase`.** Git calls every helper for both, including helpers that never answered a `get`. Producing no output is the correct response: the credential protocol requires a helper that cannot store to ignore the request silently. An operation that a later version of Git adds is ignored in the same way when a credential request comes with it. Without a request, as when you mistype a command, the helper reports an unknown command and exits with status 1.
 
 ## Next
 
