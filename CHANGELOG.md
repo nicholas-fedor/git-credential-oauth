@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Chores
 
+- Update peter-evans/create-pull-request action to v8.1.6 by @renovate[bot] in [#192](https://github.com/nicholas-fedor/git-credential-oauth/pull/192)
 - Update dependency hugo to v0.174.0 by @renovate[bot] in [#190](https://github.com/nicholas-fedor/git-credential-oauth/pull/190)
 
 ## [0.2.1] - 2026-12-31
