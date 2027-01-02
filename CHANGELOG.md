@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Switch to install-cosign-action by @nicholas-fedor in [#196](https://github.com/nicholas-fedor/git-credential-oauth/pull/196)
+
 ### Chores
 
 - Bump copyright year to 2027 by @nicholas-fedor in [#194](https://github.com/nicholas-fedor/git-credential-oauth/pull/194)
